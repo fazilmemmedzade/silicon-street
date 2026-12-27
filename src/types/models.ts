@@ -309,6 +309,15 @@ export interface TradeMessage {
   timestamp: number;
 }
 
+export interface MoneyTransferPayload {
+  id: string;
+  fromId: string;
+  fromName: string;
+  toUsername: string;
+  amount: number;
+  timestamp: number;
+}
+
 export interface MissionStep {
   id: string;
   title: string;
@@ -340,6 +349,7 @@ export interface PlayerState {
   loanDaysRemaining?: number;
   dailyCalloutsDone?: number;
   cosmetics?: PlayerCosmetics;
+  claimedTransferIds?: string[];
   stats: {
     inspectedCount: number;
     fakesCaught: number;

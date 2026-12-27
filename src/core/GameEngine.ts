@@ -39,6 +39,7 @@ import {
   InteractTarget,
   LeaderboardEntry,
   MarketNewsEvent,
+  MoneyTransferPayload,
   NetworkStatus,
   PartCategory,
   PcPartsMap,
@@ -294,6 +295,7 @@ export class GameEngine {
         if (this.activeModal === 'STORE') this.renderActiveModal();
         this.save(true);
       },
+      onMoneyTransfer: (transfer) => this.handleIncomingMoneyTransfer(transfer),
       onAuctionBid: (lotId, bid, bidderId, bidderName) => {
         if (this.activeAuction && this.activeAuction.id === lotId && bid > this.activeAuction.currentBid) {
           this.activeAuction.currentBid = bid;
@@ -955,6 +957,13 @@ export class GameEngine {
       const text = input.value.trim();
       if (!text) return;
       input.value = '';
+
+      const payMatch = text.match(/^\/(?:pul|pay)\s+(\S+)\s+(\d+)$/i);
+      if (payMatch) {
+        this.sendMoneyToPlayer(payMatch[1], Number(payMatch[2]));
+        return;
+      }
+
       const msg: TradeMessage = {
         id: nextUid('msg'),
         senderId: this.player.id,
@@ -1457,6 +1466,87 @@ export class GameEngine {
     if (this.activeModal === 'LEADERBOARD') this.renderActiveModal();
   }
 
+  private sendMoneyToPlayer(targetUsername: string, rawAmount: number): void {
+    const cleanTarget = targetUsername.trim();
+    const amount = Math.floor(rawAmount);
+
+    if (!cleanTarget) {
+      this.toast('Alıcının istifadəçi adını daxil et.', 'danger');
+      return;
+    }
+    if (cleanTarget.toLowerCase() === this.player.name.trim().toLowerCase()) {
+      this.toast('Özünə pul göndərə bilməzsən.', 'danger');
+      return;
+    }
+    if (!Number.isFinite(amount) || amount < 1) {
+      this.toast('Köçürmə məbləği ən azı 1 ₼ olmalıdır.', 'danger');
+      return;
+    }
+    if (this.player.cash < amount) {
+      this.toast(`Kassada kifayət qədər pul yoxdur (${this.player.cash} ₼).`, 'danger');
+      return;
+    }
+
+    this.player.cash -= amount;
+    this.updateHud();
+    this.save(true);
+
+    const transfer: MoneyTransferPayload = {
+      id: nextUid('tx'),
+      fromId: this.player.id,
+      fromName: this.player.name,
+      toUsername: cleanTarget,
+      amount,
+      timestamp: Date.now(),
+    };
+
+    void this.supabase.sendMoneyTransfer(transfer);
+
+    this.pushTradeMessage(
+      {
+        id: transfer.id,
+        senderId: this.player.id,
+        senderName: this.player.name,
+        text: `💸 ${this.player.name} → ${cleanTarget}: ${amount} ₼ köçürdü`,
+        kind: 'TRADE',
+        timestamp: transfer.timestamp,
+      },
+      false
+    );
+
+    soundEngine.cashChime();
+    this.toast(`${cleanTarget} oyunçusuna ${amount.toLocaleString('az-AZ')} ₼ göndərildi.`, 'ok');
+    if (this.activeModal === 'LEADERBOARD') {
+      this.renderActiveModal();
+    }
+  }
+
+  private handleIncomingMoneyTransfer(transfer: MoneyTransferPayload): void {
+    if (!transfer?.id || !transfer.toUsername) return;
+    if (transfer.toUsername.trim().toLowerCase() !== this.player.name.trim().toLowerCase()) return;
+    if (transfer.fromId === this.player.id) return;
+
+    const amount = Math.floor(Number(transfer.amount));
+    if (!Number.isFinite(amount) || amount < 1) return;
+
+    const claimed = this.player.claimedTransferIds ?? [];
+    if (claimed.includes(transfer.id)) return;
+
+    claimed.push(transfer.id);
+    if (claimed.length > 200) claimed.splice(0, claimed.length - 200);
+    this.player.claimedTransferIds = claimed;
+
+    this.player.cash += amount;
+    this.updateHud();
+    this.save(true);
+    soundEngine.cashChime();
+    this.toast(`${transfer.fromName} sənə ${amount.toLocaleString('az-AZ')} ₼ pul göndərdi!`, 'ok');
+
+    if (this.activeModal === 'LEADERBOARD') {
+      this.renderActiveModal();
+    }
+  }
+
   private async performLogout(): Promise<void> {
     this.save(true);
     await this.supabase.logout();
@@ -1547,12 +1637,10 @@ export class GameEngine {
       renderPcBuilderModal(bodyEl, {
         player: this.player,
         activeParts: this.activePcParts,
-        marketMultipliers: this.marketMultipliers,
         orderCustomer: cust,
         onRefresh: () => this.renderActiveModal(),
         onToast: (t, tone) => this.toast(t, tone),
         onPcBuilt: (pc, orderCust) => this.handlePcBuilt(pc, orderCust),
-        onQuickBuyParts: (items) => this.quickBuyPartsForBuilder(items),
         onRejectOrder: (orderCust) => {
           soundEngine.click();
           this.toast(`${orderCust.name} sifarişi rədd edildi.`, 'info');
@@ -1732,7 +1820,11 @@ export class GameEngine {
         () => {
           soundEngine.click();
           void this.refreshLeaderboard();
-        }
+        },
+        (targetUsername, amount) => {
+          this.sendMoneyToPlayer(targetUsername, amount);
+        },
+        this.player.cash
       );
     } else if (this.activeModal === 'GIFT') {
       winEl.classList.add('narrow');
@@ -1787,31 +1879,6 @@ export class GameEngine {
     this.sendCustomerAway(cust);
     this.closeModal();
     this.updateHud();
-  }
-
-  private quickBuyPartsForBuilder(
-    items: Array<{ category: PartCategory; specId: string; price: number }>
-  ): void {
-    if (items.length === 0) return;
-    const total = items.reduce((sum, it) => sum + it.price, 0);
-    if (this.player.cash < total) {
-      soundEngine.errorBuzz();
-      this.toast('Kassada kifayət qədər pul yoxdur.', 'danger');
-      return;
-    }
-    this.player.cash -= total;
-    for (const it of items) {
-      const created = generateNewWholesaleItem(it.specId, it.price);
-      this.player.inventory.push(created);
-      this.activePcParts[it.category] = created;
-      this.player.stats.partsBought += 1;
-    }
-    this.recordExpense(this.player.activePlotId ?? this.starterPlotId, total);
-    soundEngine.cashChime();
-    this.toast(`${items.length} çatışmayan detal alındı və slotlara yerləşdirildi (-${total} ₼).`, 'ok');
-    this.updateHud();
-    this.renderActiveModal();
-    this.save(true);
   }
 
   private handlePcBuilt(pc: AssembledPC, orderCustomer?: CustomerNPC): void {
@@ -2816,6 +2883,20 @@ export class GameEngine {
     if (this.tradeMessages.length > 60) this.tradeMessages.shift();
     if (publish) void this.supabase.publishTradeMessage(msg);
     this.renderChat();
+
+    if (msg.id.startsWith('tx-')) {
+      const m = msg.text.match(/^💸\s+(.+?)\s+→\s+(.+?):\s+(\d+)\s+₼\s+köçürdü$/);
+      if (m) {
+        this.handleIncomingMoneyTransfer({
+          id: msg.id,
+          fromId: msg.senderId,
+          fromName: m[1],
+          toUsername: m[2],
+          amount: Number(m[3]),
+          timestamp: msg.timestamp,
+        });
+      }
+    }
 
     if (!isHistory && !publish && msg.senderId !== this.player.id && msg.kind === 'CHAT') {
       soundEngine.click();

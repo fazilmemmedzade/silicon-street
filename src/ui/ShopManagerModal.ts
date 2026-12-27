@@ -720,9 +720,15 @@ export function renderLeaderboardModal(
   currentUsername: string,
   onlineUsernames: Set<string>,
   loading: boolean,
-  onRefresh: () => void
+  onRefresh: () => void,
+  onSendMoney?: (targetUsername: string, amount: number) => void,
+  playerCash = 0
 ): void {
   const myRank = entries.findIndex((e) => e.username.toLowerCase() === currentUsername.toLowerCase());
+  const datalistOptions = entries
+    .filter((e) => e.username.toLowerCase() !== currentUsername.toLowerCase())
+    .map((e) => `<option value="${escapeHtml(e.username)}"></option>`)
+    .join('');
   const rows = entries
     .map((e, idx) => {
       const isMe = e.username.toLowerCase() === currentUsername.toLowerCase();
@@ -733,6 +739,10 @@ export function renderLeaderboardModal(
       const dotHtml = isOnline
         ? `<span title="Online" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#2ea043;box-shadow:0 0 6px rgba(46,160,67,0.85);margin-left:6px;vertical-align:middle;"></span>`
         : '';
+      const transferBtn =
+        !isMe && onSendMoney
+          ? `<button class="btn-secondary btn-quick-transfer" data-transfer-to="${escapeHtml(e.username)}" style="padding:3px 8px;font-size:11px;">Pul at</button>`
+          : '—';
       return `
         <tr style="${isMe ? 'background:rgba(217,130,43,0.14);' : ''}">
           <td class="mono" style="font-weight:700;color:${rankColor};">#${rank}</td>
@@ -743,6 +753,7 @@ export function renderLeaderboardModal(
           <td class="mono">${e.repairedCount}</td>
           <td class="mono">${e.reputation}</td>
           <td class="mono">${e.cash.toLocaleString('az-AZ')} ₼</td>
+          <td>${transferBtn}</td>
         </tr>
       `;
     })
@@ -773,6 +784,42 @@ export function renderLeaderboardModal(
       <div style="margin-top:4px;font-size:11px;color:var(--text-muted);">Kassa və etibar yalnız məlumat kimi göstərilir; pul xərcləmək və ya etibar itirmək xalı azaltmır.</div>
     </div>
 
+    ${
+      onSendMoney
+        ? `
+    <div class="box" style="padding:10px 12px;">
+      <div class="box-title" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <span>Pul Köçürməsi (Oyunçuya Pul At)</span>
+        <span class="mono" style="font-size:11.5px;color:var(--text-secondary);">Kassan: <strong style="color:var(--accent-copper);">${playerCash.toLocaleString('az-AZ')} ₼</strong></span>
+      </div>
+      <form id="form-money-transfer" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px;">
+        <input
+          type="text"
+          id="transfer-target-input"
+          list="transfer-players-list"
+          placeholder="Oyunçu adı (məs: Əli)"
+          autocomplete="off"
+          style="flex:1 1 160px;min-width:140px;padding:6px 9px;border-radius:6px;border:1px solid var(--border);background:var(--bg-elev);color:var(--text-primary);font-size:12.5px;"
+        />
+        <datalist id="transfer-players-list">${datalistOptions}</datalist>
+        <input
+          type="number"
+          id="transfer-amount-input"
+          min="1"
+          step="1"
+          placeholder="Məbləğ (₼)"
+          style="width:120px;padding:6px 9px;border-radius:6px;border:1px solid var(--border);background:var(--bg-elev);color:var(--text-primary);font-size:12.5px;"
+        />
+        <button type="button" class="btn-secondary btn-preset-amount" data-amount="100" style="padding:5px 8px;font-size:11px;">100 ₼</button>
+        <button type="button" class="btn-secondary btn-preset-amount" data-amount="500" style="padding:5px 8px;font-size:11px;">500 ₼</button>
+        <button type="button" class="btn-secondary btn-preset-amount" data-amount="1000" style="padding:5px 8px;font-size:11px;">1000 ₼</button>
+        <button type="submit" class="btn-primary" id="btn-send-money" style="padding:6px 12px;font-size:12px;">Pul Göndər</button>
+      </form>
+      <div style="margin-top:5px;font-size:11px;color:var(--text-muted);">Həmçinin çatda <code class="mono">/pul oyunçu məbləğ</code> yaza bilərsən.</div>
+    </div>`
+        : ''
+    }
+
     <div class="box" style="overflow-x:auto;">
       <table class="data-table">
         <thead>
@@ -785,13 +832,14 @@ export function renderLeaderboardModal(
             <th>Təmir</th>
             <th>Etibar</th>
             <th>Kassa</th>
+            <th>Köçürmə</th>
           </tr>
         </thead>
         <tbody>
           ${
             loading && entries.length === 0
-              ? '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);">Yüklənir...</td></tr>'
-              : rows || '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);">Hələ qeydiyyatlı oyunçu yoxdur</td></tr>'
+              ? '<tr><td colspan="9" style="text-align:center;color:var(--text-muted);">Yüklənir...</td></tr>'
+              : rows || '<tr><td colspan="9" style="text-align:center;color:var(--text-muted);">Hələ qeydiyyatlı oyunçu yoxdur</td></tr>'
           }
         </tbody>
       </table>
@@ -799,4 +847,31 @@ export function renderLeaderboardModal(
   `;
 
   container.querySelector('#btn-lb-refresh')?.addEventListener('click', onRefresh);
+
+  if (onSendMoney) {
+    const targetInput = container.querySelector('#transfer-target-input') as HTMLInputElement | null;
+    const amountInput = container.querySelector('#transfer-amount-input') as HTMLInputElement | null;
+
+    container.querySelectorAll('.btn-quick-transfer').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const name = btn.getAttribute('data-transfer-to') ?? '';
+        if (targetInput) targetInput.value = name;
+        amountInput?.focus();
+      });
+    });
+
+    container.querySelectorAll('.btn-preset-amount').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const amt = btn.getAttribute('data-amount') ?? '';
+        if (amountInput) amountInput.value = amt;
+      });
+    });
+
+    container.querySelector('#form-money-transfer')?.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const target = targetInput?.value.trim() ?? '';
+      const amount = Math.floor(Number(amountInput?.value ?? 0));
+      onSendMoney(target, amount);
+    });
+  }
 }

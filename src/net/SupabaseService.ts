@@ -4,6 +4,7 @@ import {
   AuctionLot,
   GameSnapshot,
   LeaderboardEntry,
+  MoneyTransferPayload,
   NetworkStatus,
   PlayerState,
   PublicListing,
@@ -59,6 +60,7 @@ export interface SupabaseCallbacks {
   onAuctionBid: (lotId: string, bid: number, bidderId: string, bidderName: string) => void;
   onListingAdded: (listing: PublicListing) => void;
   onListingRemoved: (listingId: string) => void;
+  onMoneyTransfer?: (transfer: MoneyTransferPayload) => void;
   onStatusChange: (status: NetworkStatus) => void;
 }
 
@@ -747,6 +749,12 @@ export class SupabaseService {
           const p = payload as { listingId: string };
           if (p?.listingId) this.callbacks.onListingRemoved(p.listingId);
         })
+        .on('broadcast', { event: 'money_transfer' }, ({ payload }) => {
+          const t = payload as MoneyTransferPayload;
+          if (t?.id && t.toUsername && t.amount > 0) {
+            this.callbacks.onMoneyTransfer?.(t);
+          }
+        })
         .on(
           'postgres_changes',
           { event: '*', schema: 'public', table: 'branches' },
@@ -1000,5 +1008,39 @@ export class SupabaseService {
         })
         .then(() => undefined, () => undefined);
     }
+  }
+
+  public async sendMoneyTransfer(
+    transfer: MoneyTransferPayload
+  ): Promise<{ ok: boolean; mode: 'ONLINE' | 'LOCAL' }> {
+    const summaryText = `💸 ${transfer.fromName} → ${transfer.toUsername}: ${transfer.amount} ₼ köçürdü`;
+
+    if (this.channel && this.status.connected) {
+      void this.channel.send({ type: 'broadcast', event: 'money_transfer', payload: transfer });
+      if (this.client) {
+        await this.client
+          .from('trade_messages')
+          .insert({
+            id: transfer.id,
+            sender_id: transfer.fromId,
+            sender_name: transfer.fromName,
+            text: summaryText,
+            kind: 'TRADE',
+          })
+          .then(() => undefined, () => undefined);
+      }
+      return { ok: true, mode: 'ONLINE' };
+    }
+
+    // Local fallback: credit local account if present in localStorage
+    const list = readLocalAccounts();
+    const target = list.find(
+      (a) => a.username.toLowerCase() === transfer.toUsername.trim().toLowerCase()
+    );
+    if (target?.saveJson?.player) {
+      target.saveJson.player.cash += transfer.amount;
+      writeLocalAccounts(list);
+    }
+    return { ok: true, mode: 'LOCAL' };
   }
 }
