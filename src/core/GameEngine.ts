@@ -14,7 +14,7 @@ import {
 } from '../data/neighborhoodMap';
 import { soundEngine } from '../audio/SoundEngine';
 import { WorldRenderer } from '../graphics/Renderer';
-import { AuthResult, FounderAccountRow, SupabaseService } from '../net/SupabaseService';
+import { AuthResult, FounderAccountRow, SupabaseService, isOwnerUsername } from '../net/SupabaseService';
 import {
   getOfferAcceptanceChance,
   spawnAngryReturnCustomer,
@@ -41,6 +41,7 @@ import {
 } from '../systems/PcBuilderSystem';
 import { clearGameSnapshot, loadGameSnapshot, saveGameSnapshot } from '../systems/SaveSystem';
 import {
+  AdminPlayerRow,
   AssembledPC,
   CustomerNPC,
   DelayedReturnEvent,
@@ -80,6 +81,7 @@ import { CatalogTab, renderHardwareGuideModal } from '../ui/HardwareGuideModal';
 import { StoreTab, renderStyleStoreModal } from '../ui/StyleStoreModal';
 import { FriendsTab, renderFriendsModal } from '../ui/FriendsModal';
 import { IdeasTab, renderIdeasModal } from '../ui/IdeasModal';
+import { AdminTab, renderAdminPanelModal } from '../ui/AdminPanelModal';
 import { LIGHTBULB_SVG, renderSkinMiniPreviewHtml, renderThemeMiniPreviewHtml, SNOWFLAKE_SVG } from '../ui/AvatarPreview';
 import {
   PLAYER_SKINS,
@@ -115,6 +117,7 @@ type ModalKind =
   | 'LEADERBOARD'
   | 'FRIENDS'
   | 'IDEAS'
+  | 'ADMIN'
   | 'GIFT'
   | 'UPDATE_NOTICE';
 
@@ -190,6 +193,10 @@ export class GameEngine {
   private pendingUpdateNotice = false;
   private activeFriendsTab: FriendsTab = 'FRIENDS';
   private activeIdeasTab: IdeasTab = 'SUBMIT';
+  private activeAdminTab: AdminTab = 'PLAYERS';
+  private adminPlayers: AdminPlayerRow[] = [];
+  private adminLoading = false;
+  private readonly OWNER_INFINITE_CASH = 999_999_999;
   private myIdeas: GameIdeaEntry[] = [];
   private founderIdeas: GameIdeaEntry[] = [];
   private ideasLoading = false;
@@ -442,6 +449,52 @@ export class GameEngine {
         soundEngine.click();
         this.showDmNotification(msg);
         void this.refreshFriendsState();
+      },
+      onAdminCashUpdated: (ev) => {
+        const isMe =
+          (ev.targetAccountId && ev.targetAccountId === this.player.id) ||
+          ev.targetUsername.trim().toLowerCase() === this.player.name.trim().toLowerCase();
+        if (!isMe || this.isOwnerUser()) return;
+        if (typeof ev.newCash === 'number') {
+          this.player.cash = Math.max(0, Math.floor(ev.newCash));
+        } else if (ev.mode === 'RESET') {
+          this.player.cash = 0;
+        } else if (ev.mode === 'ADD') {
+          this.player.cash += ev.amount;
+        } else if (ev.mode === 'SUB') {
+          this.player.cash = Math.max(0, this.player.cash - ev.amount);
+        }
+        this.updateHud();
+        this.toast(
+          ev.mode === 'RESET'
+            ? 'Owner balansını 0 ₼ olaraq sıfırladı.'
+            : ev.mode === 'ADD'
+              ? `Owner balansına +${ev.amount.toLocaleString('en-US')} ₼ əlavə etdi!`
+              : `Owner balansından -${ev.amount.toLocaleString('en-US')} ₼ çıxdı.`,
+          ev.mode === 'ADD' ? 'ok' : 'danger'
+        );
+        this.save(false);
+      },
+      onAdminMessageDeleted: (ev) => {
+        this.tradeMessages = this.tradeMessages.filter((m) => m.id !== ev.messageId);
+        this.renderChat();
+        if (this.activeModal === 'ADMIN') this.renderActiveModal();
+      },
+      onAdminChatTimeout: (ev) => {
+        const isMe =
+          (ev.targetAccountId && ev.targetAccountId === this.player.id) ||
+          ev.targetUsername.trim().toLowerCase() === this.player.name.trim().toLowerCase();
+        if (!isMe || this.isOwnerUser()) return;
+        this.player.chatMutedUntil = ev.mutedUntil;
+        if (ev.mutedUntil > Date.now()) {
+          const mins = Math.max(1, Math.ceil((ev.mutedUntil - Date.now()) / 60_000));
+          soundEngine.errorBuzz();
+          this.toast(`Owner sənə ${mins} dəqiqəlik çat timeout verdi.`, 'danger');
+        } else {
+          soundEngine.click();
+          this.toast('Owner çat timeoutunu qaldırdı.', 'ok');
+        }
+        this.save(false);
       },
       onListingRemoved: (listingId, ownerId, buyerId) => {
         this.rivalListings = this.rivalListings.filter((l) => l.id !== listingId);
@@ -1159,6 +1212,7 @@ export class GameEngine {
         else if (act === 'LEADERBOARD') this.openLeaderboard();
         else if (act === 'FRIENDS') this.openFriends();
         else if (act === 'IDEAS') this.openIdeas();
+        else if (act === 'ADMIN') this.openAdminPanel();
         else if (act === 'CODE') {
           window.open('https://github.com/fazilmemmedzade/silicon-street', '_blank', 'noopener,noreferrer');
         }
@@ -1196,6 +1250,7 @@ export class GameEngine {
     document.getElementById('btn-open-leaderboard')?.addEventListener('click', () => this.openLeaderboard());
     document.getElementById('btn-open-friends')?.addEventListener('click', () => this.openFriends());
     document.getElementById('btn-open-ideas')?.addEventListener('click', () => this.openIdeas());
+    document.getElementById('btn-open-admin')?.addEventListener('click', () => this.openAdminPanel());
     document.getElementById('btn-open-network')?.addEventListener('click', () => this.openModal('NETWORK'));
     document.getElementById('btn-open-guide')?.addEventListener('click', () => {
       this.closeModal();
@@ -1216,6 +1271,15 @@ export class GameEngine {
     document.getElementById('chat-form')?.addEventListener('submit', (e) => {
       e.preventDefault();
       const input = document.getElementById('chat-input') as HTMLInputElement;
+      const mutedUntil = this.player.chatMutedUntil ?? 0;
+      if (!this.isOwnerUser() && mutedUntil > Date.now()) {
+        const totalSec = Math.ceil((mutedUntil - Date.now()) / 1000);
+        const mins = Math.floor(totalSec / 60);
+        const secs = totalSec % 60;
+        soundEngine.errorBuzz();
+        this.toast(`Çat timeout aktivdir! Qalan vaxt: ${mins > 0 ? `${mins}d ${secs}s` : `${secs}s`}`, 'danger');
+        return;
+      }
       const text = censorProfanity(input.value.trim());
       if (!text) return;
       input.value = '';
@@ -2342,6 +2406,60 @@ export class GameEngine {
           this.renderActiveModal();
         },
       });
+    } else if (this.activeModal === 'ADMIN') {
+      if (!this.isOwnerUser()) {
+        this.closeModal();
+        return;
+      }
+      titleEl.textContent = '★ Owner Admin Paneli';
+      renderAdminPanelModal(bodyEl, {
+        activeTab: this.activeAdminTab,
+        players: this.adminPlayers,
+        loading: this.adminLoading,
+        messages: this.tradeMessages,
+        onTab: (tab) => {
+          this.activeAdminTab = tab;
+          this.renderActiveModal();
+        },
+        onRefresh: () => {
+          void this.refreshAdminPlayers();
+        },
+        onAdjustCash: async (username, mode, amount) => {
+          const res = await this.supabase.adminAdjustPlayerCash(username, mode, amount);
+          if (!res.ok) {
+            soundEngine.errorBuzz();
+            this.toast(res.error ?? 'Əməliyyat alınmadı.', 'danger');
+            return;
+          }
+          soundEngine.cashChime();
+          this.toast(
+            mode === 'RESET'
+              ? `${username} balansı 0 ₼ edildi.`
+              : `${username}: ${mode === 'ADD' ? '+' : '-'}${amount.toLocaleString('en-US')} ₼ (Yeni: ${(res.newCash ?? 0).toLocaleString('en-US')} ₼)`,
+            'ok'
+          );
+          void this.refreshAdminPlayers();
+        },
+        onSetTimeout: async (username, durationMinutes) => {
+          const res = await this.supabase.adminSetChatTimeout(username, durationMinutes);
+          if (!res.ok) {
+            soundEngine.errorBuzz();
+            this.toast(res.error ?? 'Timeout alınmadı.', 'danger');
+            return;
+          }
+          soundEngine.click();
+          this.toast(
+            durationMinutes <= 0
+              ? `${username} çat timeoutu qaldırıldı.`
+              : `${username} oyunçusuna ${durationMinutes} dəqiqəlik timeout verildi.`,
+            'ok'
+          );
+          void this.refreshAdminPlayers();
+        },
+        onDeleteMessage: async (messageId) => {
+          await this.deleteGlobalChatMessage(messageId);
+        },
+      });
     } else if (this.activeModal === 'IDEAS') {
       titleEl.textContent = this.isFounderUser() ? 'Fikirlər və İdeya İşığı' : 'Fikir Göndər';
       renderIdeasModal(bodyEl, {
@@ -3104,11 +3222,61 @@ export class GameEngine {
     });
   }
 
-  private isFounderUser(): boolean {
+  private isOwnerUser(): boolean {
     return (
       this.player.id === '86cc36c7-0da7-47d1-98a1-2be662d8450d' ||
-      this.player.name.trim().toLowerCase() === 'fazil'
+      isOwnerUsername(this.player.name)
     );
+  }
+
+  private isFounderUser(): boolean {
+    return this.isOwnerUser();
+  }
+
+  private syncOwnerInfiniteCash(): void {
+    if (this.isOwnerUser()) {
+      this.player.cash = this.OWNER_INFINITE_CASH;
+    }
+  }
+
+  private openAdminPanel(): void {
+    if (!this.isOwnerUser()) {
+      soundEngine.errorBuzz();
+      this.toast('Bu panel yalnız Owner hesabları (Fazil & Amil) üçündür.', 'danger');
+      return;
+    }
+    this.activeAdminTab = 'PLAYERS';
+    this.openModal('ADMIN');
+    void this.refreshAdminPlayers();
+  }
+
+  private async refreshAdminPlayers(): Promise<void> {
+    if (!this.isOwnerUser()) return;
+    this.adminLoading = true;
+    if (this.activeModal === 'ADMIN') this.renderActiveModal();
+    const res = await this.supabase.adminListPlayers();
+    this.adminLoading = false;
+    if (res.ok) {
+      this.adminPlayers = res.players;
+    } else if (res.error) {
+      this.toast(res.error, 'danger');
+    }
+    if (this.activeModal === 'ADMIN') this.renderActiveModal();
+  }
+
+  private async deleteGlobalChatMessage(messageId: string): Promise<void> {
+    if (!this.isOwnerUser()) return;
+    const res = await this.supabase.adminDeleteTradeMessage(messageId);
+    if (!res.ok) {
+      soundEngine.errorBuzz();
+      this.toast(res.error ?? 'Mesaj silinmədi.', 'danger');
+      return;
+    }
+    this.tradeMessages = this.tradeMessages.filter((m) => m.id !== messageId);
+    this.renderChat();
+    if (this.activeModal === 'ADMIN') this.renderActiveModal();
+    soundEngine.click();
+    this.toast('Mesaj qlobal çatdan silindi.', 'ok');
   }
 
   private syncServerExclusiveCosmetics(grantedSkins: string[], grantedThemes: string[]): void {
@@ -4225,14 +4393,24 @@ export class GameEngine {
       log.innerHTML = `<div class="chat-line" style="color:var(--text-muted);">Hələ mesaj yoxdur. İlk mesajı siz yazın.</div>`;
       return;
     }
+    const canModerate = this.isOwnerUser();
     log.innerHTML = visible
       .map(
         (m) =>
           `<div class="chat-line ${m.kind === 'AUCTION' ? 'auction' : m.kind === 'SYSTEM' ? 'system' : ''}">
+            ${canModerate ? `<button type="button" class="chat-del-btn" data-del-chat-msg="${this.escapeChatText(m.id)}" title="Mesajı sil">×</button>` : ''}
             <span class="sender">${this.escapeChatText(censorProfanity(m.senderName))}:</span> ${this.escapeChatText(censorProfanity(m.text))}
           </div>`
       )
       .join('');
+    if (canModerate) {
+      log.querySelectorAll<HTMLButtonElement>('[data-del-chat-msg]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const msgId = btn.dataset.delChatMsg;
+          if (msgId) void this.deleteGlobalChatMessage(msgId);
+        });
+      });
+    }
     log.scrollTop = log.scrollHeight;
   }
 
@@ -4341,6 +4519,7 @@ export class GameEngine {
   }
 
   private updateHud(): void {
+    this.syncOwnerInfiniteCash();
     const cashEl = document.getElementById('hud-cash');
     const repEl = document.getElementById('hud-rep');
     const dayEl = document.getElementById('hud-day');
@@ -4349,8 +4528,13 @@ export class GameEngine {
     const netLbl = document.getElementById('net-btn-label');
     const onlEl = document.getElementById('online-count');
     const lowEl = document.getElementById('hud-lowcash');
+    const admBtn = document.getElementById('btn-open-admin');
+    const mobAdmBtn = document.getElementById('btn-mob-admin');
+    const isOwner = this.isOwnerUser();
+    if (admBtn) admBtn.style.display = isOwner ? 'inline-flex' : 'none';
+    if (mobAdmBtn) mobAdmBtn.style.display = isOwner ? 'block' : 'none';
 
-    if (cashEl) cashEl.textContent = `${this.player.cash} ₼`;
+    if (cashEl) cashEl.textContent = isOwner ? '∞ ₼' : `${this.player.cash} ₼`;
     if (lowEl) lowEl.classList.toggle('visible', this.player.cash < 100);
     if (repEl) repEl.textContent = String(this.player.reputation);
     if (dayEl) dayEl.textContent = `G${this.day}`;

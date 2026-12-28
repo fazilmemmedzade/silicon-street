@@ -1562,3 +1562,21 @@ select {
     transition-duration: 0.01ms !important;
   }
 }
+
+.chat-del-btn {
+  float: right;
+  margin-left: 6px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 15px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.chat-del-btn:hover {
+  color: #ff8a87;
+  border-color: var(--accent-danger);
+  background: rgba(218, 54, 51, 0.14);
+}

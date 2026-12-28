@@ -7,6 +7,7 @@ import {
   containsProfanity,
 } from '../systems/ProfanityFilter';
 import {
+  AdminPlayerRow,
   AssembledPC,
   DirectMessageEntry,
   FriendEntry,
@@ -73,6 +74,19 @@ export interface SupabaseCallbacks {
   onIdeaSubmitted?: (ev: { username: string; title: string }) => void;
   onFriendEvent?: (ev: { kind: 'REQUEST' | 'ACCEPT' | 'REMOVE'; targetAccountId: string; fromUsername: string }) => void;
   onDirectMessage?: (msg: DirectMessageEntry) => void;
+  onAdminCashUpdated?: (ev: {
+    targetUsername: string;
+    targetAccountId?: string;
+    mode: 'ADD' | 'SUB' | 'RESET';
+    amount: number;
+    newCash?: number;
+  }) => void;
+  onAdminMessageDeleted?: (ev: { messageId: string }) => void;
+  onAdminChatTimeout?: (ev: {
+    targetUsername: string;
+    targetAccountId?: string;
+    mutedUntil: number;
+  }) => void;
   onListingAdded: (listing: PublicListing) => void;
   onListingRemoved: (listingId: string, ownerId?: string, buyerId?: string) => void;
   onListingsSynced?: (listings: PublicListing[]) => void;
@@ -98,6 +112,13 @@ function readEnvCredentials(): StoredConfig {
   return { url: '', anonKey: '' };
 }
 
+export const OWNER_USERNAMES = ['fazil', 'amil'] as const;
+
+export function isOwnerUsername(username: string): boolean {
+  const norm = username.trim().toLowerCase();
+  return (OWNER_USERNAMES as readonly string[]).includes(norm);
+}
+
 interface LocalAccountRecord {
   id: string;
   username: string;
@@ -105,6 +126,7 @@ interface LocalAccountRecord {
   starterPlotId: number;
   ownedPlots: number[];
   saveJson: GameSnapshot | null;
+  chatMutedUntil?: number;
 }
 
 function readLocalAccounts(): LocalAccountRecord[] {
@@ -122,6 +144,42 @@ function writeLocalAccounts(list: LocalAccountRecord[]): void {
   } catch {
     // ignore
   }
+}
+
+function ensureLocalOwnerAccounts(): LocalAccountRecord[] {
+  const list = readLocalAccounts();
+  const fazilPass = (import.meta.env?.VITE_OWNER_FAZIL_PASS as string | undefined)?.trim() || 'Fazil#2026';
+  const amilPass = (import.meta.env?.VITE_OWNER_AMIL_PASS as string | undefined)?.trim() || 'Amil#2026';
+  const owners: Array<{ id: string; username: string; password: string }> = [
+    { id: 'owner-fazil', username: 'Fazil', password: fazilPass },
+    { id: 'owner-amil', username: 'Amil', password: amilPass },
+  ];
+  let changed = false;
+  const taken = new Set(list.flatMap((a) => a.ownedPlots));
+  for (const ow of owners) {
+    if (!list.some((a) => a.username.trim().toLowerCase() === ow.username.toLowerCase())) {
+      let starterPlotId = 1;
+      for (let p = 1; p <= TOTAL_PLOTS_COUNT; p++) {
+        if (!taken.has(p)) {
+          starterPlotId = p;
+          taken.add(p);
+          break;
+        }
+      }
+      list.push({
+        id: ow.id,
+        username: ow.username,
+        password: ow.password,
+        starterPlotId,
+        ownedPlots: [starterPlotId],
+        saveJson: null,
+        chatMutedUntil: 0,
+      });
+      changed = true;
+    }
+  }
+  if (changed) writeLocalAccounts(list);
+  return list;
 }
 
 export class SupabaseService {
@@ -266,6 +324,9 @@ export class SupabaseService {
     if (containsProfanity(clean)) {
       return { ok: false, error: 'İstifadəçi adında qadağan olunmuş 18+ söz ola bilməz.' };
     }
+    if (isOwnerUsername(clean)) {
+      return { ok: false, error: 'Bu istifadəçi adı qorunan Owner hesabıdır və yaradıla bilməz.' };
+    }
     if (password.length < 4) {
       return { ok: false, error: 'Şifrə ən azı 4 simvol olmalıdır.' };
     }
@@ -301,7 +362,7 @@ export class SupabaseService {
     }
 
     // Offline fallback auth
-    const list = readLocalAccounts();
+    const list = ensureLocalOwnerAccounts();
     if (list.some((a) => a.username.toLowerCase() === clean.toLowerCase())) {
       return { ok: false, error: 'Bu istifadəçi adı artıq tutulub.' };
     }
@@ -370,7 +431,7 @@ export class SupabaseService {
       };
     }
 
-    const list = readLocalAccounts();
+    const list = ensureLocalOwnerAccounts();
     const acc = list.find(
       (a) => a.username.toLowerCase() === clean.toLowerCase() && a.password === password
     );
@@ -778,12 +839,15 @@ export class SupabaseService {
 
     if (token?.startsWith('local:')) {
       const id = token.slice(6);
-      const list = readLocalAccounts();
+      const list = ensureLocalOwnerAccounts();
+      const mine = list.find((a) => a.id === id);
+      if (!mine) return { ok: false, error: 'Hesab tapılmadı.' };
+      if (isOwnerUsername(clean) && mine.username.trim().toLowerCase() !== clean.toLowerCase()) {
+        return { ok: false, error: 'Bu istifadəçi adı qorunan Owner hesabıdır və yaradıla bilməz.' };
+      }
       if (list.some((a) => a.id !== id && a.username.toLowerCase() === clean.toLowerCase())) {
         return { ok: false, error: 'Bu istifadəçi adı artıq tutulub.' };
       }
-      const mine = list.find((a) => a.id === id);
-      if (!mine) return { ok: false, error: 'Hesab tapılmadı.' };
       const oldUsername = mine.username;
       if (oldUsername === clean) {
         return { ok: false, error: 'Yeni ad köhnə adla eynidir.' };
@@ -1323,6 +1387,28 @@ export class SupabaseService {
           const m = payload as DirectMessageEntry;
           if (m?.senderId && m?.receiverId) this.callbacks.onDirectMessage?.(m);
         })
+        .on('broadcast', { event: 'admin_cash_update' }, ({ payload }) => {
+          const ev = payload as {
+            targetUsername: string;
+            targetAccountId?: string;
+            mode: 'ADD' | 'SUB' | 'RESET';
+            amount: number;
+            newCash?: number;
+          };
+          if (ev?.targetUsername) this.callbacks.onAdminCashUpdated?.(ev);
+        })
+        .on('broadcast', { event: 'admin_delete_msg' }, ({ payload }) => {
+          const ev = payload as { messageId: string };
+          if (ev?.messageId) this.callbacks.onAdminMessageDeleted?.(ev);
+        })
+        .on('broadcast', { event: 'admin_chat_timeout' }, ({ payload }) => {
+          const ev = payload as {
+            targetUsername: string;
+            targetAccountId?: string;
+            mutedUntil: number;
+          };
+          if (ev?.targetUsername) this.callbacks.onAdminChatTimeout?.(ev);
+        })
         .on('broadcast', { event: 'listing_add' }, ({ payload }) => {
           const l = payload as PublicListing;
           if (l) this.callbacks.onListingAdded(l);
@@ -1703,6 +1789,177 @@ export class SupabaseService {
         .rpc('purchase_listing', { p_listing_id: listingId, p_buyer_id: buyerId })
         .then(() => undefined, () => undefined);
     }
+  }
+
+  // --- Owner Admin Moderation (Fazil & Amil) ---
+
+  public async adminListPlayers(): Promise<{ ok: boolean; players: AdminPlayerRow[]; error?: string }> {
+    const token = this.sessionToken;
+    const client = this.ensureClient();
+    if (client && token && !token.startsWith('local:')) {
+      const { data, error } = await client.rpc('admin_list_players', { p_token: token });
+      if (error) return { ok: false, players: [], error: error.message };
+      const res = data as {
+        ok?: boolean;
+        error?: string;
+        players?: Array<Record<string, unknown>>;
+      } | null;
+      if (!res?.ok) return { ok: false, players: [], error: res?.error ?? 'İcazə yoxdur.' };
+      return {
+        ok: true,
+        players: (res.players ?? []).map((p) => {
+          const uname = String(p.username ?? '');
+          return {
+            id: String(p.id ?? ''),
+            username: uname,
+            cash: Number(p.cash ?? 0),
+            chatMutedUntil: Number(p.chat_muted_until ?? 0),
+            isOwner: Boolean(p.is_owner) || isOwnerUsername(uname),
+          };
+        }),
+      };
+    }
+
+    const list = ensureLocalOwnerAccounts();
+    return {
+      ok: true,
+      players: list.map((a) => ({
+        id: a.id,
+        username: a.username,
+        cash: isOwnerUsername(a.username) ? 999_999_999 : Number(a.saveJson?.player?.cash ?? 2450),
+        chatMutedUntil: Number(a.chatMutedUntil ?? a.saveJson?.player?.chatMutedUntil ?? 0),
+        isOwner: isOwnerUsername(a.username),
+      })),
+    };
+  }
+
+  public async adminAdjustPlayerCash(
+    targetUsername: string,
+    mode: 'ADD' | 'SUB' | 'RESET',
+    amount: number
+  ): Promise<{ ok: boolean; newCash?: number; error?: string }> {
+    const clean = targetUsername.trim();
+    const safeAmount = Math.max(0, Math.floor(Number.isFinite(amount) ? amount : 0));
+    if (!clean) return { ok: false, error: 'İstifadəçi adı boş ola bilməz.' };
+
+    const token = this.sessionToken;
+    const client = this.ensureClient();
+    if (client && token && !token.startsWith('local:')) {
+      const { data, error } = await client.rpc('admin_adjust_cash', {
+        p_token: token,
+        p_target_username: clean,
+        p_mode: mode,
+        p_amount: safeAmount,
+      });
+      if (error) return { ok: false, error: error.message };
+      const res = data as { ok?: boolean; new_cash?: number; target_account_id?: string; error?: string } | null;
+      if (!res?.ok) return { ok: false, error: res?.error ?? 'Əməliyyat alınmadı.' };
+      if (this.channel && this.status.connected) {
+        void this.channel.send({
+          type: 'broadcast',
+          event: 'admin_cash_update',
+          payload: {
+            targetUsername: clean,
+            targetAccountId: res.target_account_id,
+            mode,
+            amount: safeAmount,
+            newCash: res.new_cash,
+          },
+        });
+      }
+      return { ok: true, newCash: res.new_cash };
+    }
+
+    const list = ensureLocalOwnerAccounts();
+    const target = list.find((a) => a.username.trim().toLowerCase() === clean.toLowerCase());
+    if (!target) return { ok: false, error: 'Oyunçu tapılmadı.' };
+    if (isOwnerUsername(target.username)) {
+      return { ok: false, error: 'Owner hesabının pulu sonsuzdur.' };
+    }
+    const curCash = Number(target.saveJson?.player?.cash ?? 2450);
+    const nextCash =
+      mode === 'RESET'
+        ? 0
+        : mode === 'ADD'
+          ? curCash + safeAmount
+          : Math.max(0, curCash - safeAmount);
+    if (target.saveJson?.player) {
+      target.saveJson.player.cash = nextCash;
+      writeLocalAccounts(list);
+    }
+    return { ok: true, newCash: nextCash };
+  }
+
+  public async adminDeleteTradeMessage(messageId: string): Promise<{ ok: boolean; error?: string }> {
+    const clean = messageId.trim();
+    if (!clean) return { ok: false, error: 'Mesaj ID tapılmadı.' };
+
+    const token = this.sessionToken;
+    const client = this.ensureClient();
+    if (client && token && !token.startsWith('local:')) {
+      const { data, error } = await client.rpc('admin_delete_trade_message', {
+        p_token: token,
+        p_message_id: clean,
+      });
+      if (error) return { ok: false, error: error.message };
+      const res = data as { ok?: boolean; error?: string } | null;
+      if (!res?.ok) return { ok: false, error: res?.error ?? 'Mesaj silinmədi.' };
+      if (this.channel && this.status.connected) {
+        void this.channel.send({
+          type: 'broadcast',
+          event: 'admin_delete_msg',
+          payload: { messageId: clean },
+        });
+      }
+      return { ok: true };
+    }
+
+    return { ok: true };
+  }
+
+  public async adminSetChatTimeout(
+    targetUsername: string,
+    durationMinutes: number
+  ): Promise<{ ok: boolean; mutedUntil?: number; error?: string }> {
+    const clean = targetUsername.trim();
+    if (!clean) return { ok: false, error: 'İstifadəçi adı boş ola bilməz.' };
+    const mutedUntil = durationMinutes <= 0 ? 0 : Date.now() + Math.floor(durationMinutes * 60_000);
+
+    const token = this.sessionToken;
+    const client = this.ensureClient();
+    if (client && token && !token.startsWith('local:')) {
+      const { data, error } = await client.rpc('admin_set_chat_timeout', {
+        p_token: token,
+        p_target_username: clean,
+        p_duration_minutes: Math.floor(durationMinutes),
+      });
+      if (error) return { ok: false, error: error.message };
+      const res = data as { ok?: boolean; muted_until?: number; target_account_id?: string; error?: string } | null;
+      if (!res?.ok) return { ok: false, error: res?.error ?? 'Timeout tətbiq edilmədi.' };
+      const finalMutedUntil = Number(res.muted_until ?? mutedUntil);
+      if (this.channel && this.status.connected) {
+        void this.channel.send({
+          type: 'broadcast',
+          event: 'admin_chat_timeout',
+          payload: {
+            targetUsername: clean,
+            targetAccountId: res.target_account_id,
+            mutedUntil: finalMutedUntil,
+          },
+        });
+      }
+      return { ok: true, mutedUntil: finalMutedUntil };
+    }
+
+    const list = ensureLocalOwnerAccounts();
+    const target = list.find((a) => a.username.trim().toLowerCase() === clean.toLowerCase());
+    if (!target) return { ok: false, error: 'Oyunçu tapılmadı.' };
+    target.chatMutedUntil = mutedUntil;
+    if (target.saveJson?.player) {
+      target.saveJson.player.chatMutedUntil = mutedUntil;
+    }
+    writeLocalAccounts(list);
+    return { ok: true, mutedUntil };
   }
 
   public async publishTradeMessage(msg: TradeMessage): Promise<void> {

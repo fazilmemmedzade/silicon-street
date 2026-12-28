@@ -341,6 +341,7 @@ export interface PlayerState {
   activeBenchItemUid: string | null;
   activePlotId: number | null;
   speed: number;
+  chatMutedUntil?: number;
   loanDaysRemaining?: number;
   dailyCalloutsDone?: number;
   cosmetics?: PlayerCosmetics;
@@ -483,4 +484,12 @@ export interface GameIdeaEntry {
   bodyHtml: string;
   status: 'pending' | 'approved' | 'rejected';
   createdAt: string;
+}
+
+export interface AdminPlayerRow {
+  id: string;
+  username: string;
+  cash: number;
+  chatMutedUntil: number;
+  isOwner: boolean;
 }

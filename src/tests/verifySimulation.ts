@@ -30,6 +30,7 @@ import { ORDER_TEMPLATES_AZ } from '../data/dialogues';
 import { GAME_VERSION, LATEST_RELEASE } from '../data/releaseNotes';
 import { censorProfanity, censorProfanityHtml, containsProfanity } from '../systems/ProfanityFilter';
 import { getOfferAcceptanceChance, spawnCustomerForPlot } from '../systems/CustomerAISystem';
+import { isOwnerUsername } from '../net/SupabaseService';
 import { HardwareItem, PcPartsMap } from '../types/models';
 
 console.log('--- Silikon Məhəlləsi Simulyasiya Testləri Başlayır ---');
@@ -363,6 +364,15 @@ console.log(`[OK] Pul bitdikdə çıxış mexanikası (pulsuz BIOS təmiri -> +$
   assert.equal(LATEST_RELEASE.giftQty, 0);
   assert.ok(LATEST_RELEASE.highlights.length >= 3);
   console.log(`[OK] Buraxılış versiyası v${GAME_VERSION} (yalnız güncəlləmə notları, hədiyyəsiz) təsdiqləndi`);
+}
+
+// 13. Reserved Owner accounts check (Fazil & Amil)
+{
+  assert.equal(isOwnerUsername('Fazil'), true);
+  assert.equal(isOwnerUsername('amil'), true);
+  assert.equal(isOwnerUsername('  FAZIL  '), true);
+  assert.equal(isOwnerUsername('testuser'), false);
+  console.log('[OK] Qorunan Owner hesabları (Fazil & Amil) təsdiqləndi');
 }
 
 console.log('--- BÜTÜN TESTLƏR UĞURLA KEÇDİ ---');
