@@ -190,6 +190,7 @@ export interface ShopPlot {
   isPlayerOwned: boolean;
   isRivalBot: boolean;
   isDisabled?: boolean;
+  hasDetector?: boolean;
   staff: StaffState;
   disabledStaff?: Partial<Record<StaffRole, boolean>>;
   ledger: BranchLedger;
@@ -313,6 +314,40 @@ export interface TradeMessage {
   timestamp: number;
 }
 
+export interface PoliceOfficerState {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  dir: Direction;
+  walkFrame: number;
+  waypoints: Array<{ x: number; y: number }>;
+  wpIndex: number;
+  speed: number;
+  cooldown: number;
+  alertTimer: number;
+  state: 'PATROL' | 'APPROACHING' | 'INSPECTING' | 'ARRESTING';
+  inspectTimer: number;
+  arrestThiefId?: string;
+}
+
+export interface SaboteurNPC {
+  id: string;
+  plotId: number;
+  x: number;
+  y: number;
+  dir: Direction;
+  walkFrame: number;
+  state: 'FLEEING' | 'CAUGHT' | 'ESCORTED';
+  stolenLabel: string;
+  stolenItem?: HardwareItem;
+  stolenCash: number;
+  escapeX: number;
+  escapeY: number;
+  arrestTimer: number;
+  carPos?: { x: number; y: number };
+}
+
 export interface MissionStep {
   id: string;
   title: string;
@@ -369,7 +404,8 @@ export type InteractTargetType =
   | 'WHOLESALE_DESK'
   | 'CUSTOMS_TRUCK'
   | 'SHADY_DEALER'
-  | 'PARK_ATTRACTION';
+  | 'PARK_ATTRACTION'
+  | 'CATCH_THIEF';
 
 export type ParkActivityId = 'wheel' | 'arcade' | 'cafe' | 'shoot';
 
@@ -384,6 +420,7 @@ export interface InteractTarget {
   listingId?: string;
   dealerId?: string;
   parkActivityId?: ParkActivityId;
+  thiefId?: string;
 }
 
 export interface GameSnapshot {

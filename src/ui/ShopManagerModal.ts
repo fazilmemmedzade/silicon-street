@@ -41,6 +41,7 @@ export function renderErpModal(
   actions: {
     onTab: (t: ErpTab) => void;
     onRentPlot: (plotId: number, branchName: string) => void;
+    onBuyDetector?: (plotId: number) => void;
     onReleaseBranch: (plotId: number) => void;
     onHireStaff: (plotId: number, role: StaffRole) => void;
     onFireStaff: (plotId: number, role: StaffRole) => void;
@@ -75,6 +76,9 @@ export function renderErpModal(
       .map((p) => {
         const profit = p.ledger.todayRevenue - p.ledger.todayExpense;
         const used = countUsedShelves(player, p.plotId);
+        const detBtn = p.hasDetector
+          ? `<span class="tag ok" title="Oğurluq riski -65% və uzaqdan siqnalizasiya aktivdir">Detektor ✓</span>`
+          : `<button data-buy-detector="${p.plotId}" ${player.cash < 450 ? 'disabled' : ''} title="Oğurluq riskini 65% azaldır və uzaqdan səsli/görüntülü xəbərdarlıq verir" style="padding:3px 7px;font-size:11px;border-color:#38bdf8;color:#7dd3fc;">Detektor · 450 ₼</button>`;
         return `
           <tr>
             <td>
@@ -85,7 +89,8 @@ export function renderErpModal(
             <td class="mono">${p.trafficMultiplier.toFixed(1)}x</td>
             <td class="mono">${p.rentPerDay} ₼</td>
             <td class="mono" style="color:${profit >= 0 ? 'var(--accent-green)' : 'var(--accent-danger)'};">${profit} ₼</td>
-            <td style="display:flex;gap:4px;">
+            <td style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
+              ${detBtn}
               <button data-release-branch="${p.plotId}" title="İcarədən burax (pul qaytarılmır, yenidən almaq lazımdır)" style="padding:3px 7px;font-size:11px;border-color:var(--accent-danger);color:#ff9b98;">Burax</button>
               <button data-tp="${p.plotId}" style="padding:3px 8px;font-size:11px;">Get</button>
             </td>
@@ -405,6 +410,9 @@ export function renderErpModal(
   });
   container.querySelectorAll<HTMLButtonElement>('[data-unpc]').forEach((b) => {
     b.addEventListener('click', () => actions.onRemoveFromShelf(b.dataset.unpc ?? '', true));
+  });
+  container.querySelectorAll<HTMLButtonElement>('[data-buy-detector]').forEach((b) => {
+    b.addEventListener('click', () => actions.onBuyDetector?.(Number(b.dataset.buyDetector)));
   });
   container.querySelectorAll<HTMLButtonElement>('[data-release-branch]').forEach((b) => {
     b.addEventListener('click', () => actions.onReleaseBranch(Number(b.dataset.releaseBranch)));

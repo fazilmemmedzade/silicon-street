@@ -56,8 +56,10 @@ import {
   PartCategory,
   PcPartsMap,
   PlayerState,
+  PoliceOfficerState,
   PublicListing,
   RemotePlayerState,
+  SaboteurNPC,
   ShopPlot,
   StaffRole,
   TradeMessage,
@@ -157,6 +159,51 @@ export class GameEngine {
   private stockerAutoTimer = 4.5;
   private assemblerAutoTimer = 11;
   private raidCheckedToday = false;
+  private saboteurs: SaboteurNPC[] = [];
+  private saboteurTimer = 55;
+  private callingPoliceTimer = 0;
+  private policeOfficers: PoliceOfficerState[] = [
+    {
+      id: 'police-1',
+      name: 'Polis · Əli',
+      x: 18 * TILE_SIZE + 16,
+      y: 24.45 * TILE_SIZE,
+      dir: 'right',
+      walkFrame: 0,
+      speed: 44,
+      cooldown: 0,
+      alertTimer: 0,
+      state: 'PATROL',
+      inspectTimer: 0,
+      wpIndex: 1,
+      waypoints: [
+        { x: 14 * TILE_SIZE + 16, y: 24.45 * TILE_SIZE },
+        { x: 34 * TILE_SIZE + 16, y: 24.45 * TILE_SIZE },
+        { x: 34 * TILE_SIZE + 16, y: 28.5 * TILE_SIZE },
+        { x: 14 * TILE_SIZE + 16, y: 28.5 * TILE_SIZE },
+      ],
+    },
+    {
+      id: 'police-3',
+      name: 'Polis · Tural',
+      x: 16 * TILE_SIZE + 16,
+      y: 37.45 * TILE_SIZE,
+      dir: 'left',
+      walkFrame: 0,
+      speed: 46,
+      cooldown: 0,
+      alertTimer: 0,
+      state: 'PATROL',
+      inspectTimer: 0,
+      wpIndex: 0,
+      waypoints: [
+        { x: 8 * TILE_SIZE + 16, y: 37.45 * TILE_SIZE },
+        { x: 8 * TILE_SIZE + 16, y: 41.5 * TILE_SIZE },
+        { x: 28 * TILE_SIZE + 16, y: 41.5 * TILE_SIZE },
+        { x: 28 * TILE_SIZE + 16, y: 37.45 * TILE_SIZE },
+      ],
+    },
+  ];
   private running = false;
   private unreadChatCount = 0;
   private leaderboardEntries: LeaderboardEntry[] = [];
@@ -1391,6 +1438,12 @@ export class GameEngine {
       bot.walkFrame += dt * 4;
     }
 
+    if (this.callingPoliceTimer > 0) {
+      this.callingPoliceTimer = Math.max(0, this.callingPoliceTimer - dt);
+    }
+    this.updatePolicePatrols(dt);
+    this.updateSaboteurs(dt);
+
     // Camera follow smoothly (pans to onboarding target when guide is open)
     if (this.guideActive) {
       const step = this.guideSteps[this.guideStepIndex];
@@ -1613,6 +1666,19 @@ export class GameEngine {
       });
     }
 
+    // Catch fleeing saboteur/thief (high priority!)
+    for (const thief of this.saboteurs) {
+      if (thief.state !== 'FLEEING') continue;
+      consider({
+        type: 'CATCH_THIEF',
+        label: 'Sabotajçı / Oğru',
+        subLabel: 'Tut və Polis Çağır!',
+        x: thief.x,
+        y: thief.y,
+        thiefId: thief.id,
+      });
+    }
+
     return best;
   }
 
@@ -1620,12 +1686,19 @@ export class GameEngine {
     return this.gameMinutes >= 1200 || this.gameMinutes < 360;
   }
 
+  private isPoliceActive(): boolean {
+    return this.gameMinutes >= 1140 || this.gameMinutes < 360;
+  }
+
   private triggerInteract(): void {
     const t = this.interactTarget;
     if (!t) return;
     soundEngine.click();
 
-    if (t.type === 'PLOT_SIGN' && t.plotId) {
+    if (t.type === 'CATCH_THIEF' && t.thiefId) {
+      this.catchSaboteur(t.thiefId);
+      return;
+    } else if (t.type === 'PLOT_SIGN' && t.plotId) {
       this.activeErpTab = 'BRANCHES';
       this.openModal('ERP');
     } else if (t.type === 'CASH_COUNTER' && t.plotId) {
@@ -2055,6 +2128,7 @@ export class GameEngine {
           this.renderActiveModal();
         },
         onRentPlot: (plotId, branchName) => this.rentNewBranch(plotId, branchName),
+        onBuyDetector: (plotId) => this.buyShopDetector(plotId),
         onReleaseBranch: (plotId) => {
           void this.releaseBranch(plotId);
         },
@@ -3640,28 +3714,23 @@ export class GameEngine {
     this.player.cash -= chargePrice;
 
     const specName = getSpec(item.disguisedAsSpecId ?? item.specId).name;
+    item.costBasis = chargePrice;
+    item.undocumented = true;
+    this.player.inventory.push(item);
+
     const caught = Math.random() < terms.raidChance;
     if (caught) {
-      const fine = terms.fineAmount;
-      const repLoss = 12;
-      this.player.cash = Math.max(0, this.player.cash - fine);
-      this.player.reputation = Math.max(0, this.player.reputation - repLoss);
-      this.player.stats.raidsFined += 1;
-      soundEngine.policeSiren();
-      this.showPoliceAlertBanner(
-        'POLİS REYDİ · YAXALANDIN!',
-        `${specName} müsadirə olundu (Bazar: ${terms.marketValue.toLocaleString('en-US')} ₼ · Risk: ${Math.round(terms.raidChance * 100)}%)`,
-        fine,
-        repLoss
+      soundEngine.raidAlert();
+      this.toast(
+        `${specName} alındı, amma polis patrulu xəbərdar oldu (${Math.round(terms.raidChance * 100)}% risk)! Yaxınlaşır — qaç və ya dükana gir!`,
+        'danger'
       );
+      this.dispatchNearestPoliceOfficer();
       this.save(true);
     } else {
-      item.costBasis = chargePrice;
-      item.undocumented = true;
-      this.player.inventory.push(item);
       soundEngine.cashChime();
       this.toast(
-        `${specName} alındı! Polis tutmadı (${Math.round(terms.raidChance * 100)}% risk).`,
+        `${specName} alındı! Polis şübhələnmədi (${Math.round(terms.raidChance * 100)}% risk).`,
         'ok'
       );
     }
@@ -4002,6 +4071,343 @@ export class GameEngine {
     );
     this.updateHud();
     this.save(false);
+  }
+
+  private dispatchNearestPoliceOfficer(): void {
+    let best = this.policeOfficers[0];
+    let bestDist = Infinity;
+    for (const cop of this.policeOfficers) {
+      const d = Math.hypot(cop.x - this.player.x, cop.y - this.player.y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = cop;
+      }
+    }
+    if (!best) return;
+    if (bestDist > 260) {
+      const ang = Math.atan2(best.y - this.player.y, best.x - this.player.x);
+      best.x = Math.max(64, Math.min(WORLD_WIDTH - 64, this.player.x + Math.cos(ang) * 210));
+      best.y = Math.max(64, Math.min(WORLD_HEIGHT - 64, this.player.y + Math.sin(ang) * 210));
+    }
+    best.state = 'APPROACHING';
+    best.alertTimer = 16;
+    best.cooldown = 0;
+  }
+
+  private moveNpcAvoidingWalls(
+    npc: { x: number; y: number; dir: 'up' | 'down' | 'left' | 'right'; walkFrame: number },
+    tx: number,
+    ty: number,
+    speed: number,
+    dt: number
+  ): void {
+    const dx = tx - npc.x;
+    const dy = ty - npc.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 1) return;
+    const step = Math.min(dist, speed * dt);
+    const vx = (dx / dist) * step;
+    const vy = (dy / dist) * step;
+    const canWalk = (px: number, py: number): boolean => {
+      const tileX = Math.floor(px / TILE_SIZE);
+      const tileY = Math.floor(py / TILE_SIZE);
+      return !this.map.solid[tileY]?.[tileX];
+    };
+    let moved = false;
+    if (canWalk(npc.x + vx, npc.y)) {
+      npc.x += vx;
+      moved = true;
+    }
+    if (canWalk(npc.x, npc.y + vy)) {
+      npc.y += vy;
+      moved = true;
+    }
+    if (!moved) {
+      const altX = dx >= 0 ? step : -step;
+      const altY = dy >= 0 ? step : -step;
+      if (canWalk(npc.x + altX, npc.y)) npc.x += altX;
+      else if (canWalk(npc.x, npc.y + altY)) npc.y += altY;
+    }
+    npc.walkFrame += dt * 6.5;
+    npc.dir = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 'right' : 'left') : dy >= 0 ? 'down' : 'up';
+  }
+
+  private updatePolicePatrols(dt: number): void {
+    const policeOnDuty = this.isPoliceActive();
+    const insideShop = this.plots.some(
+      (p) =>
+        this.player.x >= p.x * TILE_SIZE &&
+        this.player.x <= (p.x + p.w) * TILE_SIZE &&
+        this.player.y >= p.y * TILE_SIZE &&
+        this.player.y <= (p.y + p.h) * TILE_SIZE
+    );
+
+    for (const cop of this.policeOfficers) {
+      if (cop.cooldown > 0) cop.cooldown = Math.max(0, cop.cooldown - dt);
+      if (cop.alertTimer > 0) cop.alertTimer = Math.max(0, cop.alertTimer - dt);
+
+      if (!policeOnDuty && cop.state === 'PATROL') continue;
+
+      if (cop.state === 'INSPECTING') {
+        cop.inspectTimer = Math.max(0, cop.inspectTimer - dt);
+        if (cop.inspectTimer <= 0) {
+          cop.state = 'PATROL';
+          cop.cooldown = 45;
+          cop.alertTimer = 2.5;
+          const carriedIllegal = this.player.inventory.filter((i) => i.undocumented && !i.shelfPrice);
+          if (carriedIllegal.length > 0 && !insideShop) {
+            const seized = carriedIllegal.slice(0, 2);
+            const seizedIds = new Set(seized.map((i) => i.uid));
+            this.player.inventory = this.player.inventory.filter((i) => !seizedIds.has(i.uid));
+
+            const hasManager = this.plots.some((p) => this.isStaffActive(p, 'manager'));
+            const fine = Math.round(seized.length * 180 * (hasManager ? 0.65 : 1));
+            const repLoss = 6;
+
+            this.player.cash = Math.max(0, this.player.cash - fine);
+            this.player.reputation = Math.max(0, this.player.reputation - repLoss);
+            this.player.stats.raidsFined += 1;
+            soundEngine.policeSiren();
+            this.showPoliceAlertBanner(
+              'POLİS PATRULU · YOXLANDIN!',
+              `${cop.name} üzərindəki ${seized.length} sənədsiz detalı müsadirə etdi.`,
+              fine,
+              repLoss
+            );
+            this.updateHud();
+            this.save(true);
+          } else {
+            this.toast(`${cop.name}: Yoxlama təmiz çıxdı.`, 'info');
+          }
+        }
+        continue;
+      }
+
+      if (cop.state === 'ARRESTING') {
+        const thief = this.saboteurs.find((s) => s.id === cop.arrestThiefId);
+        if (!thief) {
+          cop.state = 'PATROL';
+          cop.arrestThiefId = undefined;
+          cop.alertTimer = 0;
+          continue;
+        }
+        if (thief.state === 'CAUGHT') {
+          const d = Math.hypot(thief.x - cop.x, thief.y - cop.y);
+          if (d < 26) {
+            thief.state = 'ESCORTED';
+            thief.arrestTimer = 2.6;
+            this.toast(`${cop.name}: Sabotajçı həbs olundu!`, 'ok');
+          } else {
+            this.moveNpcAvoidingWalls(cop, thief.x, thief.y, 78, dt);
+          }
+        } else if (thief.state === 'ESCORTED') {
+          const dest = thief.carPos ?? { x: cop.x + 120, y: cop.y };
+          const d = Math.hypot(dest.x - cop.x, dest.y - cop.y);
+          if (d > 8) {
+            this.moveNpcAvoidingWalls(cop, dest.x, dest.y, 64, dt);
+            thief.x = cop.x + (cop.dir === 'right' ? -14 : 14);
+            thief.y = cop.y + 2;
+            thief.dir = cop.dir;
+            thief.walkFrame += dt * 6;
+          }
+          thief.arrestTimer -= dt;
+          if (d <= 12 || thief.arrestTimer <= 0) {
+            this.saboteurs = this.saboteurs.filter((s) => s.id !== thief.id);
+            cop.state = 'PATROL';
+            cop.arrestThiefId = undefined;
+            cop.alertTimer = 0;
+          }
+        }
+        continue;
+      }
+
+      if (cop.state === 'APPROACHING') {
+        const dx = this.player.x - cop.x;
+        const dy = this.player.y - cop.y;
+        const playerDist = Math.hypot(dx, dy);
+
+        if (insideShop || playerDist > 300 || cop.alertTimer <= 0) {
+          cop.state = 'PATROL';
+          cop.cooldown = 20;
+          cop.alertTimer = 0;
+          this.toast('Polis patrulundan yayınmağı bacardın!', 'ok');
+          continue;
+        }
+
+        if (playerDist < 38) {
+          cop.state = 'INSPECTING';
+          cop.inspectTimer = 2.0;
+          cop.alertTimer = 3.0;
+          soundEngine.policeSiren();
+          continue;
+        }
+
+        this.moveNpcAvoidingWalls(cop, this.player.x, this.player.y, 72, dt);
+        continue;
+      }
+
+      const target = cop.waypoints[cop.wpIndex];
+      if (target) {
+        const dx = target.x - cop.x;
+        const dy = target.y - cop.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= 3) {
+          cop.wpIndex = (cop.wpIndex + 1) % cop.waypoints.length;
+        } else {
+          const step = Math.min(dist, cop.speed * dt);
+          cop.x += (dx / dist) * step;
+          cop.y += (dy / dist) * step;
+          cop.walkFrame += dt * 5;
+          cop.dir = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 'right' : 'left') : dy >= 0 ? 'down' : 'up';
+        }
+      }
+
+      if (this.guideActive || insideShop || cop.cooldown > 0) continue;
+
+      const playerDist = Math.hypot(this.player.x - cop.x, this.player.y - cop.y);
+      if (playerDist < 66) {
+        const carriedIllegal = this.player.inventory.filter((i) => i.undocumented && !i.shelfPrice);
+        if (carriedIllegal.length > 0) {
+          cop.state = 'INSPECTING';
+          cop.inspectTimer = 2.0;
+          cop.alertTimer = 3.0;
+          soundEngine.policeSiren();
+        }
+      }
+    }
+  }
+
+  private buyShopDetector(plotId: number): void {
+    const plot = this.plots.find((p) => p.plotId === plotId && p.isPlayerOwned);
+    if (!plot || plot.hasDetector) return;
+    if (this.player.cash < 450) {
+      soundEngine.errorBuzz();
+      this.toast('Detektor üçün 450 ₼ lazımdır.', 'danger');
+      return;
+    }
+    this.player.cash -= 450;
+    plot.hasDetector = true;
+    soundEngine.cashChime();
+    this.toast(`${plot.branchName} üçün Oğurluq Detektoru quraşdırıldı (-450 ₼)!`, 'ok');
+    this.renderActiveModal();
+    this.updateHud();
+    this.save(true);
+  }
+
+  private updateSaboteurs(dt: number): void {
+    this.saboteurTimer -= dt;
+    if (this.saboteurTimer <= 0) {
+      this.saboteurTimer = 50 + Math.random() * 35;
+      const owned = this.plots.filter((p) => p.isPlayerOwned);
+      if (owned.length > 0 && this.saboteurs.length === 0 && !this.guideActive) {
+        const target = owned[Math.floor(Math.random() * owned.length)];
+        const risk = target.hasDetector ? 0.06 : 0.16;
+        if (Math.random() < risk) {
+          const shelfItem = this.player.inventory.find((i) => i.branchPlotId === target.plotId && i.shelfPrice);
+          let stolenItem: HardwareItem | undefined;
+          let stolenCash = 0;
+          let stolenLabel = '';
+          if (shelfItem) {
+            this.player.inventory = this.player.inventory.filter((i) => i.uid !== shelfItem.uid);
+            stolenItem = shelfItem;
+            stolenLabel = getSpec(shelfItem.specId).name;
+          } else {
+            stolenCash = Math.min(this.player.cash, 60 + Math.floor(Math.random() * 65));
+            if (stolenCash > 0) {
+              this.player.cash -= stolenCash;
+              stolenLabel = `${stolenCash} ₼ kassa pulu`;
+              this.updateHud();
+            }
+          }
+
+          if (stolenItem || stolenCash > 0) {
+            const doorX = (target.doorTileX + 0.5) * TILE_SIZE;
+            const doorY = (target.doorTileY + 0.5) * TILE_SIZE;
+            const escapeLeft = doorX < WORLD_WIDTH / 2;
+            const thief: SaboteurNPC = {
+              id: `thief-${Date.now()}`,
+              plotId: target.plotId,
+              x: doorX,
+              y: doorY,
+              dir: escapeLeft ? 'left' : 'right',
+              walkFrame: 0,
+              state: 'FLEEING',
+              stolenLabel,
+              stolenItem,
+              stolenCash,
+              escapeX: escapeLeft ? 28 : WORLD_WIDTH - 28,
+              escapeY: doorY + (target.doorTileY === target.y + target.h - 1 ? 26 : -26),
+              arrestTimer: 0,
+            };
+            this.saboteurs.push(thief);
+
+            if (target.hasDetector) {
+              soundEngine.raidAlert();
+              this.toast(
+                `SİQNALİZASİYA! ${target.branchName} dükanına oğru girdi (${stolenLabel})! Tutmaq üçün qaç!`,
+                'danger'
+              );
+            }
+          }
+        }
+      }
+    }
+
+    for (let i = this.saboteurs.length - 1; i >= 0; i--) {
+      const thief = this.saboteurs[i];
+      if (thief.state !== 'FLEEING') continue;
+      const stepY = Math.abs(thief.escapeY - thief.y) > 4;
+      const targetX = stepY ? thief.x : thief.escapeX;
+      const targetY = thief.escapeY;
+      const dx = targetX - thief.x;
+      const dy = targetY - thief.y;
+      const dist = Math.hypot(dx, dy);
+      if (!stepY && Math.abs(thief.escapeX - thief.x) < 16) {
+        const plot = this.plots.find((p) => p.plotId === thief.plotId);
+        if (plot?.hasDetector) {
+          this.toast(`Oğru (${thief.stolenLabel}) ilə qaçdı!`, 'danger');
+        }
+        this.saboteurs.splice(i, 1);
+        continue;
+      }
+      if (dist > 0.5) {
+        const step = Math.min(dist, 58 * dt);
+        thief.x += (dx / dist) * step;
+        thief.y += (dy / dist) * step;
+        thief.walkFrame += dt * 10;
+        thief.dir = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 'right' : 'left') : dy >= 0 ? 'down' : 'up';
+      }
+    }
+  }
+
+  private catchSaboteur(thiefId: string): void {
+    const thief = this.saboteurs.find((s) => s.id === thiefId && s.state === 'FLEEING');
+    if (!thief) return;
+    thief.state = 'CAUGHT';
+    this.callingPoliceTimer = 2.4;
+
+    if (thief.stolenItem) {
+      this.player.inventory.push(thief.stolenItem);
+    }
+    if (thief.stolenCash > 0) {
+      this.player.cash += thief.stolenCash;
+    }
+    this.player.cash += 85;
+    this.player.reputation = Math.min(100, this.player.reputation + 3);
+    this.updateHud();
+    this.save(true);
+
+    thief.carPos = { x: thief.x + 150, y: thief.y };
+    const cop = this.policeOfficers[0];
+    if (cop) {
+      cop.x = thief.carPos.x;
+      cop.y = thief.carPos.y;
+      cop.state = 'ARRESTING';
+      cop.arrestThiefId = thief.id;
+      cop.alertTimer = 10;
+    }
+    soundEngine.policeSiren();
+    this.toast(`Oğru yaxalandı! "${thief.stolenLabel}" qaytarıldı (+85 ₼ mükafat). Polis aparır...`, 'ok');
   }
 
   private checkInspectionRaid(): void {
@@ -4416,6 +4822,9 @@ export class GameEngine {
       zoom: this.zoom,
       timeSec: this.timeSec,
       shadyActive: this.isShadyActive(),
+      isCallingPolice: this.callingPoliceTimer > 0,
+      saboteurs: this.saboteurs,
+      policeOfficers: this.policeOfficers.filter((c) => this.isPoliceActive() || c.state !== 'PATROL'),
       guideSpotlight: activeGuideStep
         ? {
             x: activeGuideStep.focusX,

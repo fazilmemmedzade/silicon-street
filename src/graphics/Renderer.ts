@@ -18,8 +18,10 @@ import {
   HardwareItem,
   InteractTarget,
   PlayerState,
+  PoliceOfficerState,
   PublicListing,
   RemotePlayerState,
+  SaboteurNPC,
   ShopPlot,
 } from '../types/models';
 import { ATLAS_SCALE, CHARACTER_PALETTES, SpriteAtlas } from './SpriteGenerator';
@@ -40,6 +42,9 @@ export interface RenderContextState {
   shadyActive: boolean;
   guideSpotlight?: { x: number; y: number; w: number; h: number } | null;
   activeWaypoint?: { label: string; x: number; y: number; color: string } | null;
+  policeOfficers?: PoliceOfficerState[];
+  saboteurs?: SaboteurNPC[];
+  isCallingPolice?: boolean;
 }
 
 interface ScreenTag {
@@ -776,6 +781,151 @@ export class WorldRenderer {
       });
     }
 
+    const hasUndocumented = state.player.inventory.some((i) => i.undocumented && !i.shelfPrice);
+    for (const cop of state.policeOfficers ?? []) {
+      list.push({
+        y: cop.y,
+        draw: () => {
+          if (hasUndocumented || cop.alertTimer > 0) {
+            ctx.save();
+            const flash = cop.alertTimer > 0 && Math.floor(state.timeSec * 8) % 2 === 0;
+            ctx.strokeStyle = flash ? 'rgba(239, 68, 68, 0.34)' : 'rgba(59, 130, 246, 0.22)';
+            ctx.fillStyle = flash ? 'rgba(239, 68, 68, 0.05)' : 'rgba(59, 130, 246, 0.04)';
+            ctx.lineWidth = 1.4;
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath();
+            ctx.arc(cop.x, cop.y, 72, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          this.atlas.drawCharacter(
+            ctx,
+            cop.x,
+            cop.y,
+            cop.dir,
+            cop.walkFrame,
+            {
+              skin: '#e0b490',
+              hair: '#0f172a',
+              jacket: '#1e3a8a',
+              shirt: '#3b82f6',
+              pants: '#0f172a',
+              shoes: '#090d16',
+            },
+            0.88
+          );
+
+          ctx.save();
+          ctx.fillStyle = '#0f2557';
+          ctx.fillRect(cop.x - 6, cop.y - 25, 12, 4);
+          ctx.fillStyle = '#1d4ed8';
+          ctx.fillRect(cop.x - 5, cop.y - 27, 10, 3);
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fillRect(cop.x - 1.5, cop.y - 26, 3, 2);
+          if (cop.alertTimer > 0) {
+            const sirenRed = Math.floor(state.timeSec * 10) % 2 === 0;
+            ctx.fillStyle = sirenRed ? 'rgba(239, 68, 68, 0.85)' : 'rgba(59, 130, 246, 0.85)';
+            ctx.beginPath();
+            ctx.arc(cop.x, cop.y - 30, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+
+          if (cop.state === 'INSPECTING') {
+            const scanR = 14 + Math.abs(Math.sin(state.timeSec * 6)) * 12;
+            ctx.save();
+            ctx.strokeStyle = 'rgba(59, 130, 246, 0.85)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(state.player.x, state.player.y - 8, scanR, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          tags.push({
+            wx: cop.x,
+            wy: cop.y - 38,
+            text:
+              cop.state === 'INSPECTING'
+                ? 'Yoxlanır...'
+                : cop.state === 'ARRESTING'
+                  ? 'Polis · Həbs!'
+                  : cop.state === 'APPROACHING' || cop.alertTimer > 0
+                    ? 'Polis · Yoxlama!'
+                    : 'Polis',
+            accent: cop.state !== 'PATROL' || cop.alertTimer > 0 ? '#ef4444' : '#3b82f6',
+            size: 'sm',
+          });
+        },
+      });
+    }
+
+    for (const thief of state.saboteurs ?? []) {
+      list.push({
+        y: thief.y,
+        draw: () => {
+          this.atlas.drawCharacter(
+            ctx,
+            thief.x,
+            thief.y,
+            thief.dir,
+            thief.walkFrame,
+            {
+              skin: '#d4a373',
+              hair: '#090b0f',
+              jacket: '#18181b',
+              shirt: '#dc2626',
+              pants: '#0f172a',
+              shoes: '#05070a',
+            },
+            0.88
+          );
+
+          ctx.save();
+          ctx.fillStyle = '#090b0f';
+          ctx.fillRect(thief.x - 5.5, thief.y - 28, 11, 5);
+          if (thief.state === 'FLEEING') {
+            const boxX = thief.dir === 'left' ? thief.x - 13 : thief.dir === 'right' ? thief.x + 2 : thief.x - 6;
+            const boxY = thief.y - 17 + Math.sin(thief.walkFrame) * 1.2;
+            ctx.fillStyle = '#b47b44';
+            ctx.fillRect(boxX, boxY, 12, 9);
+            ctx.strokeStyle = '#6e4722';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(boxX, boxY, 12, 9);
+            ctx.fillStyle = '#e6c79c';
+            ctx.fillRect(boxX + 4, boxY, 4, 9);
+          } else {
+            ctx.fillStyle = '#18181b';
+            ctx.fillRect(thief.x - 9, thief.y - 24, 3, 7);
+            ctx.fillRect(thief.x + 6, thief.y - 24, 3, 7);
+          }
+          ctx.restore();
+
+          const ownerPlot = state.plots.find((p) => p.plotId === thief.plotId);
+          const nearPlayer = Math.hypot(state.player.x - thief.x, state.player.y - thief.y) < 260;
+          if (thief.state === 'FLEEING' && (ownerPlot?.hasDetector || nearPlayer)) {
+            tags.push({
+              wx: thief.x,
+              wy: thief.y - 38,
+              text: ownerPlot?.hasDetector ? 'OĞRU! · Hehe...' : 'Hehe...',
+              accent: '#ef4444',
+              size: 'sm',
+            });
+          } else if (thief.state !== 'FLEEING') {
+            tags.push({
+              wx: thief.x,
+              wy: thief.y - 38,
+              text: thief.state === 'CAUGHT' ? 'Tutuldu!' : 'Həbs edildi',
+              accent: '#f59e0b',
+              size: 'sm',
+            });
+          }
+        },
+      });
+    }
+
     for (const rp of state.remotePlayers) {
       list.push({
         y: rp.y,
@@ -882,6 +1032,20 @@ export class WorldRenderer {
           playerSkin.badgeKind,
           selfStyleVariant
         );
+        if (state.isCallingPolice) {
+          ctx.save();
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(state.player.x + 5, state.player.y - 25, 3.5, 6);
+          ctx.fillStyle = '#38bdf8';
+          ctx.fillRect(state.player.x + 5.6, state.player.y - 24, 2.3, 4);
+          const wave = (state.timeSec * 3) % 1;
+          ctx.strokeStyle = `rgba(56, 189, 248, ${(1 - wave) * 0.9})`;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(state.player.x + 8, state.player.y - 23, 3 + wave * 7, -0.7, 0.7);
+          ctx.stroke();
+          ctx.restore();
+        }
         const isFounderSelf =
           playerSkin.id === 'founder_skin' ||
           state.player.name.trim().toLowerCase() === 'fazil';
@@ -1554,6 +1718,31 @@ export class WorldRenderer {
     for (const rp of state.remotePlayers) {
       ctx.fillStyle = rp.isBot ? '#94a3b8' : '#2ea043';
       ctx.fillRect(rp.x * sx - 1.5, rp.y * sy - 1.5, 3, 3);
+    }
+
+    for (const cop of state.policeOfficers ?? []) {
+      const flash = Math.floor(state.timeSec * 4) % 2 === 0;
+      ctx.save();
+      ctx.fillStyle = cop.alertTimer > 0 ? (flash ? '#ef4444' : '#3b82f6') : '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(cop.x * sx, cop.y * sy, 2.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#0b0e12';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    for (const thief of state.saboteurs ?? []) {
+      const ownerPlot = state.plots.find((p) => p.plotId === thief.plotId);
+      if (!ownerPlot?.hasDetector && thief.state === 'FLEEING') continue;
+      const flash = Math.floor(state.timeSec * 6) % 2 === 0;
+      ctx.save();
+      ctx.fillStyle = flash ? '#ef4444' : '#f59e0b';
+      ctx.beginPath();
+      ctx.arc(thief.x * sx, thief.y * sy, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
 
     ctx.fillStyle = '#ffffff';
