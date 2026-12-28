@@ -1045,6 +1045,9 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
   // Sidewalks covering main city blocks
   fillRect(2, 2, MAP_COLS - 3, 49, 2);
 
+  // Green park border south (applied before vertical roads so avenues stay continuous)
+  fillRect(0, 51, MAP_COLS, 7, 0);
+
   // Main horizontal avenue (y 12..14)
   fillRect(0, 12, MAP_COLS, 3, 1);
   // Second horizontal avenue (y 25..27)
@@ -1084,9 +1087,6 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
     tiles[i][60] = 7;
     tiles[i][70] = 7;
   }
-
-  // Green park border south
-  fillRect(0, 51, MAP_COLS, 7, 0);
 
   // Back Alley concrete zone (above south park)
   fillRect(3, 43, 10, 7, 10);

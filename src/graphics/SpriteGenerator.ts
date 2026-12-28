@@ -47,19 +47,20 @@ export class SpriteAtlas {
   private compileTiles(): void {
     const S = TILE_SIZE;
 
-    // 1. Park Grass (rich layered turf with subtle blades)
+    // 1. Natural Textured Grass (organic blades & subtle turf variation, no harsh grid)
     const [grass, g] = mkHiCanvas();
-    g.fillStyle = '#223326';
+    g.fillStyle = '#234129';
     g.fillRect(0, 0, S, S);
-    g.fillStyle = '#273b2c';
-    g.fillRect(0, 0, S / 2, S / 2);
-    g.fillRect(S / 2, S / 2, S / 2, S / 2);
-    for (let i = 0; i < 28; i++) {
-      const px = (i * 11.3) % (S - 2);
-      const py = (i * 17.7) % (S - 3);
-      g.fillStyle = i % 2 === 0 ? '#314a37' : '#1b291e';
-      g.fillRect(px, py, 0.8, 2.2);
-      g.fillRect(px + 0.8, py + 0.5, 0.7, 1.7);
+    for (let i = 0; i < 42; i++) {
+      const px = (i * 13.7 + 3) % (S - 3);
+      const py = (i * 19.3 + 2) % (S - 4);
+      g.fillStyle = i % 3 === 0 ? '#2b4f32' : i % 3 === 1 ? '#1c3521' : '#35603c';
+      g.fillRect(px, py, 1.1, 2.6);
+      g.fillRect(px + 1.2, py + 0.7, 0.9, 2.0);
+      if (i % 5 === 0) {
+        g.fillStyle = '#427349';
+        g.fillRect(px - 0.6, py + 0.4, 0.8, 1.6);
+      }
     }
     this.tiles.grass = grass;
 
@@ -363,30 +364,53 @@ export class SpriteAtlas {
   private compileProps(): void {
     const S = TILE_SIZE;
 
-    // 1. Layered Architectural Tree
+    // 1. Realistic Leafy Tree (stone/soil pit + textured bark + multi-cluster foliage)
     const [tr, trc] = mkHiCanvas();
-    trc.fillStyle = 'rgba(0,0,0,0.35)';
+    // Tree pit / soil base so trunk sits naturally on sidewalk or grass
+    trc.fillStyle = 'rgba(0,0,0,0.34)';
     trc.beginPath();
-    trc.ellipse(16, 26, 10, 4, 0, 0, Math.PI * 2);
+    trc.ellipse(16, 27, 11.5, 4.5, 0, 0, Math.PI * 2);
     trc.fill();
-    // Trunk
-    trc.fillStyle = '#543b26';
-    trc.fillRect(13.5, 17, 5, 10);
-    trc.fillStyle = '#6e4e33';
-    trc.fillRect(14.2, 17, 2, 9.5);
-    // Canopy spheres
-    const circles: Array<[number, number, number, string]> = [
-      [16, 13, 10.5, '#1f4228'],
-      [11.5, 13.5, 7.2, '#275232'],
-      [20.5, 14, 7, '#254d2f'],
-      [16, 10.5, 8.5, '#2f633c'],
-      [14, 8.8, 5.5, '#3d7a4c'],
+    trc.fillStyle = '#3b2d22';
+    trc.beginPath();
+    trc.ellipse(16, 26.5, 6.5, 3, 0, 0, Math.PI * 2);
+    trc.fill();
+    // Bark trunk & root flare
+    trc.fillStyle = '#4e3622';
+    trc.fillRect(13.5, 16, 5, 11);
+    trc.fillRect(12.5, 24.5, 7, 2.5);
+    trc.fillStyle = '#6c4b30';
+    trc.fillRect(14.2, 16.5, 2, 10);
+    // Layered leafy clusters
+    const leafClusters: Array<[number, number, number, string]> = [
+      [16, 14.5, 9.5, '#193b22'],
+      [10.5, 14.5, 5.5, '#20492b'],
+      [21.5, 14.5, 5.5, '#1d4427'],
+      [12.5, 10.5, 5.8, '#285a35'],
+      [19.5, 10.8, 5.6, '#255431'],
+      [16, 8.2, 6.2, '#306d3f'],
+      [13.5, 7.6, 3.6, '#3e864e'],
+      [18.2, 8.4, 3.2, '#387b47'],
     ];
-    for (const [cx, cy, r, col] of circles) {
+    for (const [cx, cy, r, col] of leafClusters) {
       trc.fillStyle = col;
       trc.beginPath();
       trc.arc(cx, cy, r, 0, Math.PI * 2);
       trc.fill();
+    }
+    // Crisp leaf speckles for leafy texture
+    const leafDots: Array<[number, number, string]> = [
+      [10, 12, '#4b9659'],
+      [13, 6.5, '#59ab68'],
+      [16.5, 5.5, '#59ab68'],
+      [20.5, 9.5, '#4b9659'],
+      [12, 15.5, '#357443'],
+      [18.5, 14.5, '#357443'],
+      [15.5, 11.5, '#4b9659'],
+    ];
+    for (const [lx, ly, col] of leafDots) {
+      trc.fillStyle = col;
+      trc.fillRect(lx, ly, 1.8, 1.5);
     }
     this.props.TREE = tr;
 
@@ -406,19 +430,30 @@ export class SpriteAtlas {
     lpc.fillRect(13, 6.2, 6, 2.6);
     this.props.LAMP = lp;
 
-    // 3. Park Bench
+    // 3. Detailed Cast-Iron & Slatted Oak Bench (larger & realistic)
     const [bn, bnc] = mkHiCanvas();
-    bnc.fillStyle = 'rgba(0,0,0,0.3)';
-    bnc.fillRect(3, 22, 26, 4);
-    bnc.fillStyle = '#1e242c';
-    bnc.fillRect(4.5, 16, 2.8, 9);
-    bnc.fillRect(24.7, 16, 2.8, 9);
-    bnc.fillStyle = '#755336';
-    bnc.fillRect(2.5, 10.5, 27, 3.2);
-    bnc.fillRect(2.5, 14.5, 27, 4.2);
-    bnc.fillStyle = '#916845';
-    bnc.fillRect(2.5, 10.5, 27, 1);
-    bnc.fillRect(2.5, 14.5, 27, 1);
+    bnc.fillStyle = 'rgba(0,0,0,0.32)';
+    bnc.fillRect(1.5, 22.5, 29, 5);
+    // Cast-iron legs & armrests
+    bnc.fillStyle = '#182028';
+    bnc.fillRect(3, 12, 2.8, 13.5);
+    bnc.fillRect(26.2, 12, 2.8, 13.5);
+    bnc.fillRect(2, 13.5, 4.2, 2);
+    bnc.fillRect(25.8, 13.5, 4.2, 2);
+    // Backrest wooden planks (2 slats)
+    bnc.fillStyle = '#6f4a2d';
+    bnc.fillRect(2.5, 7.5, 27, 2.8);
+    bnc.fillRect(2.5, 11, 27, 2.8);
+    bnc.fillStyle = '#94653f';
+    bnc.fillRect(2.5, 7.5, 27, 0.9);
+    bnc.fillRect(2.5, 11, 27, 0.9);
+    // Seat wooden planks (2 slats)
+    bnc.fillStyle = '#7c5333';
+    bnc.fillRect(1.8, 15.2, 28.4, 2.8);
+    bnc.fillRect(1.8, 18.6, 28.4, 2.8);
+    bnc.fillStyle = '#a37148';
+    bnc.fillRect(1.8, 15.2, 28.4, 1.0);
+    bnc.fillRect(1.8, 18.6, 28.4, 1.0);
     this.props.BENCH = bn;
 
     // 4. Wooden Shipping Crate
@@ -516,35 +551,49 @@ export class SpriteAtlas {
     palette: CharacterPalette,
     scale = 1,
     badgeKind?: 'FOUNDER' | 'GITHUB' | 'OG' | 'WINTER' | 'IDEA',
-    styleVariant?: 'FORGE' | 'OASIS' | 'MARBLE' | 'APEX'
+    styleVariant?: 'FORGE' | 'OASIS' | 'MARBLE' | 'APEX',
+    isSitting = false
   ): void {
-    const bob = Math.abs(Math.sin(walkFrame)) * 1.6;
-    const legSwing = Math.sin(walkFrame) * 2.8;
+    const bob = isSitting ? Math.sin(walkFrame) * 0.45 : Math.abs(Math.sin(walkFrame)) * 1.6;
+    const legSwing = isSitting ? 0 : Math.sin(walkFrame) * 2.8;
 
     ctx.save();
-    ctx.translate(x, y);
+    ctx.translate(x, y + (isSitting ? 3.5 : 0));
     ctx.scale(scale, scale);
 
     // Elliptical ground shadow
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+    ctx.fillStyle = isSitting ? 'rgba(0, 0, 0, 0.22)' : 'rgba(0, 0, 0, 0.38)';
     ctx.beginPath();
     ctx.ellipse(0, 0, 8.5, 3.4, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Trousers / legs
     ctx.fillStyle = palette.pants;
-    if (dir === 'left' || dir === 'right') {
-      ctx.fillRect(-3 + legSwing * 0.8, -8.5, 4.8, 7.5);
-      ctx.fillRect(-2 - legSwing * 0.8, -8.5, 4.8, 7.5);
+    if (isSitting) {
+      // Bent knees & seated legs resting forward on bench edge
+      ctx.fillRect(-5.8, -8.5, 5.1, 6.2);
+      ctx.fillRect(0.7, -8.5, 5.1, 6.2);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+      ctx.fillRect(-5.8, -4.5, 5.1, 1.4);
+      ctx.fillRect(0.7, -4.5, 5.1, 1.4);
+      // Shoes angled forward
+      ctx.fillStyle = palette.shoes;
+      ctx.fillRect(-6.1, -2.5, 5.4, 2.7);
+      ctx.fillRect(0.7, -2.5, 5.4, 2.7);
     } else {
-      ctx.fillRect(-5.5, -8.5 + legSwing * 0.45, 4.6, 7.5);
-      ctx.fillRect(0.9, -8.5 - legSwing * 0.45, 4.6, 7.5);
-    }
+      if (dir === 'left' || dir === 'right') {
+        ctx.fillRect(-3 + legSwing * 0.8, -8.5, 4.8, 7.5);
+        ctx.fillRect(-2 - legSwing * 0.8, -8.5, 4.8, 7.5);
+      } else {
+        ctx.fillRect(-5.5, -8.5 + legSwing * 0.45, 4.6, 7.5);
+        ctx.fillRect(0.9, -8.5 - legSwing * 0.45, 4.6, 7.5);
+      }
 
-    // Shoes
-    ctx.fillStyle = palette.shoes;
-    ctx.fillRect(-5.8, -2, 5, 2.6);
-    ctx.fillRect(0.8, -2, 5, 2.6);
+      // Shoes
+      ctx.fillStyle = palette.shoes;
+      ctx.fillRect(-5.8, -2, 5, 2.6);
+      ctx.fillRect(0.8, -2, 5, 2.6);
+    }
 
     // Torso / Jacket with crisp outline & inner shirt
     ctx.fillStyle = palette.jacket;

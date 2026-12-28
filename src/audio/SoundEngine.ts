@@ -3,6 +3,9 @@
 class SoundEngineImpl {
   private ctx: AudioContext | null = null;
   private muted = false;
+  private ambientGain: GainNode | null = null;
+  private ambientFilter: BiquadFilterNode | null = null;
+  private ambientStarted = false;
 
   private ensureContext(): AudioContext | null {
     if (this.muted || typeof window === 'undefined') return null;
@@ -14,15 +17,64 @@ class SoundEngineImpl {
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume().catch(() => undefined);
     }
+    if (!this.ambientStarted) {
+      this.startAmbientLoop(this.ctx);
+    }
     return this.ctx;
   }
 
   public unlock(): void {
-    this.ensureContext();
+    const ctx = this.ensureContext();
+    if (ctx && !this.ambientStarted) {
+      this.startAmbientLoop(ctx);
+    }
   }
 
   public setMuted(m: boolean): void {
     this.muted = m;
+    if (this.ambientGain && this.ctx) {
+      this.ambientGain.gain.setTargetAtTime(m ? 0.0001 : 0.012, this.ctx.currentTime, 0.15);
+    }
+  }
+
+  private startAmbientLoop(ctx: AudioContext): void {
+    if (this.ambientStarted) return;
+    this.ambientStarted = true;
+    const len = ctx.sampleRate * 3;
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) {
+      const white = Math.random() * 2 - 1;
+      last = (last + 0.03 * white) / 1.03;
+      data[i] = last * 1.8;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 260;
+
+    const gain = ctx.createGain();
+    gain.gain.value = this.muted ? 0.0001 : 0.011;
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start();
+
+    this.ambientFilter = filter;
+    this.ambientGain = gain;
+  }
+
+  public updateAmbient(isNight: boolean, isRaining: boolean): void {
+    if (!this.ctx || !this.ambientFilter || !this.ambientGain || this.muted) return;
+    const targetFreq = isRaining ? 1450 : isNight ? 340 : 540;
+    const targetVol = isRaining ? 0.055 : isNight ? 0.025 : 0.034;
+    this.ambientFilter.frequency.setTargetAtTime(targetFreq, this.ctx.currentTime, 0.5);
+    this.ambientGain.gain.setTargetAtTime(targetVol, this.ctx.currentTime, 0.5);
   }
 
   public isMuted(): boolean {
@@ -202,6 +254,248 @@ class SoundEngineImpl {
 
   public click(): void {
     this.playTone(740, 28, 'triangle', 0.03);
+  }
+
+  public doorBell(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // 1. Mechanical door latch click + wooden thud
+    const clickOsc = ctx.createOscillator();
+    const clickGain = ctx.createGain();
+    clickOsc.type = 'triangle';
+    clickOsc.frequency.setValueAtTime(165, now);
+    clickOsc.frequency.exponentialRampToValueAtTime(62, now + 0.055);
+    clickGain.gain.setValueAtTime(0.09, now);
+    clickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
+    clickOsc.connect(clickGain);
+    clickGain.connect(ctx.destination);
+    clickOsc.start(now);
+    clickOsc.stop(now + 0.075);
+
+    // 2. Soft door swing air whoosh
+    const len = Math.floor(ctx.sampleRate * 0.18);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.sin((i / len) * Math.PI);
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(420, now + 0.02);
+    filter.frequency.exponentialRampToValueAtTime(190, now + 0.2);
+    filter.Q.value = 1.4;
+    const nGain = ctx.createGain();
+    nGain.gain.value = 0.075;
+    noise.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(ctx.destination);
+    noise.start(now + 0.02);
+
+    // 3. Subtle brass shop-door bell shimmer
+    this.playTone(1175, 110, 'sine', 0.022, 70);
+    this.playTone(1568, 150, 'sine', 0.018, 120);
+  }
+
+  public customerLeave(): void {
+    this.playTone(523, 85, 'triangle', 0.03, 0);
+    this.playTone(392, 110, 'triangle', 0.025, 75);
+  }
+
+  public alarmDetector(): void {
+    for (let i = 0; i < 4; i++) {
+      this.playTone(1320, 110, 'sawtooth', 0.06, i * 210);
+      this.playTone(980, 90, 'square', 0.05, i * 210 + 105);
+    }
+  }
+
+  public phoneCall(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // 1. Realistic smartphone DTMF dial taps (1-0-2)
+    const taps: Array<[number, number, number]> = [
+      [0.0, 697, 1209],
+      [0.11, 941, 1336],
+      [0.22, 697, 1336],
+    ];
+    for (const [dt, f1, f2] of taps) {
+      this.playTone(f1, 65, 'sine', 0.032, dt * 1000);
+      this.playTone(f2, 65, 'sine', 0.032, dt * 1000);
+    }
+
+    // 2. Realistic 425Hz ringback tone (line ringing)
+    this.playTone(425, 420, 'sine', 0.045, 380);
+    this.playTone(425, 380, 'sine', 0.045, 920);
+
+    // 3. Call connected click + brief police dispatch radio squelch
+    const sqTime = now + 1.38;
+    const len = Math.floor(ctx.sampleRate * 0.14);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buf;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 1850;
+    bp.Q.value = 1.6;
+    const nGain = ctx.createGain();
+    nGain.gain.value = 0.055;
+    noise.connect(bp);
+    bp.connect(nGain);
+    nGain.connect(ctx.destination);
+    noise.start(sqTime);
+    this.playTone(1520, 45, 'sine', 0.03, 1380);
+  }
+
+  public carBrake(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Tire / brake-pad friction hiss + squeal
+    const len = Math.floor(ctx.sampleRate * 0.34);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buf;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1950, now);
+    bp.frequency.exponentialRampToValueAtTime(1150, now + 0.32);
+    bp.Q.value = 4.5;
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(0.085, now);
+    nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
+    noise.connect(bp);
+    bp.connect(nGain);
+    nGain.connect(ctx.destination);
+    noise.start(now);
+
+    // Low suspension stop thud
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(125, now);
+    osc.frequency.exponentialRampToValueAtTime(48, now + 0.24);
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.28);
+  }
+
+  public mumble(mood: 'friendly' | 'stern' | 'angry' | 'shady' | 'thief' = 'friendly'): void {
+    if (this.muted || typeof window === 'undefined') return;
+
+    // For thief's sneaky "hehehe", use real human SpeechSynthesis voice when available
+    if (mood === 'thief' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined') {
+      const voices = window.speechSynthesis.getVoices();
+      const v = voices.find((x) => /az|tr|en/i.test(x.lang)) ?? voices[0];
+      if (v) {
+        try {
+          const u = new SpeechSynthesisUtterance('He he he!');
+          u.voice = v;
+          u.lang = v.lang;
+          u.pitch = 1.28;
+          u.rate = 1.18;
+          u.volume = 0.45;
+          window.speechSynthesis.cancel();
+          window.speechSynthesis.speak(u);
+          return;
+        } catch {
+          // Fall through to warm chuckle synthesis
+        }
+      }
+    }
+
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    // Warm simulator-style human mumbling ("hm-hmm", no spoken words, mood-driven intonation)
+    const syllables = mood === 'thief' ? 3 : mood === 'angry' ? 4 : 3;
+    const basePitch =
+      mood === 'angry'
+        ? 112
+        : mood === 'stern'
+          ? 124
+          : mood === 'shady'
+            ? 138
+            : mood === 'thief'
+              ? 215
+              : 168;
+    const stepSec = mood === 'thief' ? 0.105 : mood === 'angry' ? 0.095 : 0.125;
+
+    for (let i = 0; i < syllables; i++) {
+      const now = ctx.currentTime + i * stepSec;
+      const dur = mood === 'thief' ? 0.08 : 0.105;
+
+      // Blend warm fundamental sine + soft triangle chest resonance (zero harsh synth buzz)
+      const fund = ctx.createOscillator();
+      const chest = ctx.createOscillator();
+      fund.type = 'sine';
+      chest.type = 'triangle';
+
+      const jitter = (Math.random() - 0.5) * 10;
+      const startF =
+        mood === 'angry'
+          ? basePitch + (syllables - i) * 6 + jitter
+          : mood === 'friendly'
+            ? basePitch + i * 11 + jitter
+            : mood === 'thief'
+              ? basePitch + (i % 2 === 0 ? 28 : -10)
+              : basePitch + jitter;
+      const endF =
+        mood === 'friendly'
+          ? startF * (i === syllables - 1 ? 1.18 : 1.06)
+          : mood === 'angry'
+            ? startF * 0.82
+            : mood === 'thief'
+              ? startF * 1.14
+              : startF * 0.94;
+
+      fund.frequency.setValueAtTime(startF, now);
+      fund.frequency.exponentialRampToValueAtTime(Math.max(70, endF), now + dur);
+      chest.frequency.setValueAtTime(startF * 2, now);
+      chest.frequency.exponentialRampToValueAtTime(Math.max(140, endF * 2), now + dur);
+
+      // Nasal/mouth formant lowpass so it sounds like muffled human humming ("mhm")
+      const formant = ctx.createBiquadFilter();
+      formant.type = 'lowpass';
+      formant.frequency.setValueAtTime(mood === 'shady' ? 420 : mood === 'angry' ? 560 : 680, now);
+      formant.Q.value = 1.8;
+
+      const chestGain = ctx.createGain();
+      chestGain.gain.value = 0.28;
+
+      const master = ctx.createGain();
+      const peak = mood === 'shady' ? 0.085 : 0.13;
+      master.gain.setValueAtTime(0.0001, now);
+      master.gain.linearRampToValueAtTime(peak, now + 0.022);
+      master.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+      fund.connect(formant);
+      chest.connect(chestGain);
+      chestGain.connect(formant);
+      formant.connect(master);
+      master.connect(ctx.destination);
+
+      fund.start(now);
+      chest.start(now);
+      fund.stop(now + dur + 0.015);
+      chest.stop(now + dur + 0.015);
+    }
   }
 }
 
