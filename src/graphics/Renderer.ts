@@ -55,9 +55,18 @@ interface ScreenTag {
 
 export class WorldRenderer {
   private atlas: SpriteAtlas;
+  private gpsCacheKey = '';
+  private gpsRoutePoints: Array<{ x: number; y: number }> = [];
+  private waypointCancelRect: { x: number; y: number; w: number; h: number } | null = null;
 
   constructor() {
     this.atlas = new SpriteAtlas();
+  }
+
+  public isPointOnWaypointCancel(sx: number, sy: number): boolean {
+    const r = this.waypointCancelRect;
+    if (!r) return false;
+    return sx >= r.x && sx <= r.x + r.w && sy >= r.y && sy <= r.y + r.h;
   }
 
   public render(
@@ -97,6 +106,7 @@ export class WorldRenderer {
     this.drawShopInteriors(ctx, state, tags);
     this.drawWholesaleInterior(ctx, tags);
     this.drawProps(ctx, state, tags);
+    this.drawGpsRoute(ctx, state);
     this.drawEntities(ctx, state, tags);
     this.drawShopRoofs(ctx, state, tags);
     this.collectZoneSigns(state, tags);
@@ -1325,22 +1335,260 @@ export class WorldRenderer {
     ctx.restore();
   }
 
+  private getGpsRoute(state: RenderContextState): { points: Array<{ x: number; y: number }>; meters: number } {
+    const wp = state.activeWaypoint;
+    if (!wp) {
+      this.gpsCacheKey = '';
+      this.gpsRoutePoints = [];
+      return { points: [], meters: 0 };
+    }
+
+    const ptx = Math.max(0, Math.min(MAP_COLS - 1, Math.floor(state.player.x / TILE_SIZE)));
+    const pty = Math.max(0, Math.min(MAP_ROWS - 1, Math.floor(state.player.y / TILE_SIZE)));
+    const gtxRaw = Math.max(0, Math.min(MAP_COLS - 1, Math.floor(wp.x / TILE_SIZE)));
+    const gtyRaw = Math.max(0, Math.min(MAP_ROWS - 1, Math.floor(wp.y / TILE_SIZE)));
+
+    const key = `${ptx},${pty}->${gtxRaw},${gtyRaw}`;
+    if (key !== this.gpsCacheKey) {
+      this.gpsCacheKey = key;
+      this.gpsRoutePoints = this.computeTileRoute(state, ptx, pty, gtxRaw, gtyRaw);
+    }
+
+    const points: Array<{ x: number; y: number }> = [
+      { x: state.player.x, y: state.player.y },
+      ...this.gpsRoutePoints,
+      { x: wp.x, y: wp.y },
+    ];
+
+    let pxDist = 0;
+    for (let i = 1; i < points.length; i++) {
+      pxDist += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+    }
+    return { points, meters: Math.max(1, Math.round(pxDist / 24)) };
+  }
+
+  private computeTileRoute(
+    state: RenderContextState,
+    sx: number,
+    sy: number,
+    gxRaw: number,
+    gyRaw: number
+  ): Array<{ x: number; y: number }> {
+    const solid = state.map.solid;
+    const tiles = state.map.tiles;
+
+    let gx = gxRaw;
+    let gy = gyRaw;
+    if (solid[gy]?.[gx]) {
+      let bestDist = Infinity;
+      for (let dy = -2; dy <= 2; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          const nx = gxRaw + dx;
+          const ny = gyRaw + dy;
+          if (nx < 0 || nx >= MAP_COLS || ny < 0 || ny >= MAP_ROWS) continue;
+          if (!solid[ny][nx]) {
+            const d = dx * dx + dy * dy;
+            if (d < bestDist) {
+              bestDist = d;
+              gx = nx;
+              gy = ny;
+            }
+          }
+        }
+      }
+    }
+
+    const total = MAP_COLS * MAP_ROWS;
+    const startIdx = sy * MAP_COLS + sx;
+    const goalIdx = gy * MAP_COLS + gx;
+    if (startIdx === goalIdx) return [];
+
+    const gScore = new Float32Array(total).fill(Infinity);
+    const fScore = new Float32Array(total).fill(Infinity);
+    const cameFrom = new Int32Array(total).fill(-1);
+    const closed = new Uint8Array(total);
+    const open: number[] = [startIdx];
+
+    gScore[startIdx] = 0;
+    fScore[startIdx] = Math.hypot(gx - sx, gy - sy);
+
+    const dirs = [
+      [1, 0, 1],
+      [-1, 0, 1],
+      [0, 1, 1],
+      [0, -1, 1],
+      [1, 1, 1.414],
+      [1, -1, 1.414],
+      [-1, 1, 1.414],
+      [-1, -1, 1.414],
+    ];
+
+    let found = false;
+    while (open.length > 0) {
+      let bestPos = 0;
+      for (let i = 1; i < open.length; i++) {
+        if (fScore[open[i]] < fScore[open[bestPos]]) bestPos = i;
+      }
+      const cur = open[bestPos];
+      open[bestPos] = open[open.length - 1];
+      open.pop();
+
+      if (cur === goalIdx) {
+        found = true;
+        break;
+      }
+      if (closed[cur]) continue;
+      closed[cur] = 1;
+
+      const cx = cur % MAP_COLS;
+      const cy = Math.floor(cur / MAP_COLS);
+
+      for (const [dx, dy, baseStep] of dirs) {
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (nx < 0 || nx >= MAP_COLS || ny < 0 || ny >= MAP_ROWS) continue;
+        const nIdx = ny * MAP_COLS + nx;
+        if (closed[nIdx]) continue;
+        if (solid[ny][nx] && nIdx !== goalIdx) continue;
+        if (dx !== 0 && dy !== 0 && (solid[cy][nx] || solid[ny][cx])) continue;
+
+        const t = tiles[ny][nx];
+        const weight = t === 1 ? 1.24 : t === 0 ? 1.12 : 1.0;
+        const tentative = gScore[cur] + baseStep * weight;
+        if (tentative < gScore[nIdx]) {
+          cameFrom[nIdx] = cur;
+          gScore[nIdx] = tentative;
+          fScore[nIdx] = tentative + Math.hypot(gx - nx, gy - ny);
+          open.push(nIdx);
+        }
+      }
+    }
+
+    if (!found) return [];
+
+    const rawTiles: Array<{ tx: number; ty: number }> = [];
+    let c = goalIdx;
+    while (c !== -1 && c !== startIdx) {
+      rawTiles.push({ tx: c % MAP_COLS, ty: Math.floor(c / MAP_COLS) });
+      c = cameFrom[c];
+    }
+    rawTiles.reverse();
+
+    const simplified: Array<{ x: number; y: number }> = [];
+    for (let i = 0; i < rawTiles.length; i++) {
+      const prev = rawTiles[i - 1];
+      const curr = rawTiles[i];
+      const next = rawTiles[i + 1];
+      if (prev && next && curr.tx - prev.tx === next.tx - curr.tx && curr.ty - prev.ty === next.ty - curr.ty) {
+        continue;
+      }
+      simplified.push({
+        x: curr.tx * TILE_SIZE + TILE_SIZE / 2,
+        y: curr.ty * TILE_SIZE + TILE_SIZE / 2,
+      });
+    }
+    return simplified;
+  }
+
+  private drawGpsRoute(ctx: CanvasRenderingContext2D, state: RenderContextState): void {
+    const wp = state.activeWaypoint;
+    if (!wp) return;
+    const { points } = this.getGpsRoute(state);
+    if (points.length < 2) return;
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    const tracePath = () => {
+      ctx.beginPath();
+      ctx.moveTo(points[0].x, points[0].y);
+      for (let i = 1; i < points.length; i++) {
+        ctx.lineTo(points[i].x, points[i].y);
+      }
+    };
+
+    tracePath();
+    ctx.strokeStyle = wp.color;
+    ctx.globalAlpha = 0.16;
+    ctx.lineWidth = 7;
+    ctx.stroke();
+
+    tracePath();
+    ctx.globalAlpha = 0.86;
+    ctx.lineWidth = 2.6;
+    ctx.setLineDash([10, 8]);
+    ctx.lineDashOffset = -state.timeSec * 30;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.globalAlpha = 0.92;
+    ctx.lineWidth = 1.8;
+    let carry = 44;
+    for (let i = 1; i < points.length; i++) {
+      const x1 = points[i - 1].x;
+      const y1 = points[i - 1].y;
+      const x2 = points[i].x;
+      const y2 = points[i].y;
+      const segLen = Math.hypot(x2 - x1, y2 - y1);
+      if (segLen < 1) continue;
+      const ang = Math.atan2(y2 - y1, x2 - x1);
+      let d = carry;
+      while (d < segLen - 16) {
+        const px = x1 + ((x2 - x1) * d) / segLen;
+        const py = y1 + ((y2 - y1) * d) / segLen;
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(ang);
+        ctx.strokeStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(-3.5, -3.5);
+        ctx.lineTo(2, 0);
+        ctx.lineTo(-3.5, 3.5);
+        ctx.stroke();
+        ctx.restore();
+        d += 96;
+      }
+      carry = Math.max(24, d - segLen);
+    }
+
+    ctx.restore();
+  }
+
   private drawWaypointBeacon(
     ctx: CanvasRenderingContext2D,
     wp: { label: string; x: number; y: number; color: string } | null | undefined,
     timeSec: number
   ): void {
     if (!wp) return;
-    const pulse = (timeSec * 1.8) % 1;
-    const r = 12 + pulse * 26;
+    const pulse = (timeSec * 1.4) % 1;
+    const r = 8 + pulse * 24;
     ctx.save();
+
     ctx.strokeStyle = wp.color;
-    ctx.globalAlpha = 1 - pulse;
-    ctx.lineWidth = 2.2;
-    ctx.strokeRect(wp.x - r, wp.y - r, r * 2, r * 2);
-    ctx.globalAlpha = 0.95;
+    ctx.globalAlpha = (1 - pulse) * 0.85;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(wp.x, wp.y, r, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.globalAlpha = 0.25;
     ctx.fillStyle = wp.color;
-    ctx.fillRect(wp.x - 4, wp.y - 4, 8, 8);
+    ctx.beginPath();
+    ctx.arc(wp.x, wp.y, 11, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.globalAlpha = 0.98;
+    ctx.fillStyle = wp.color;
+    ctx.beginPath();
+    ctx.arc(wp.x, wp.y, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(wp.x, wp.y, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
     ctx.restore();
   }
 
@@ -1351,53 +1599,96 @@ export class WorldRenderer {
     state: RenderContextState
   ): void {
     const wp = state.activeWaypoint;
-    if (!wp) return;
+    if (!wp) {
+      this.waypointCancelRect = null;
+      return;
+    }
 
+    const { meters } = this.getGpsRoute(state);
     const dx = wp.x - state.player.x;
     const dy = wp.y - state.player.y;
-    const distMeters = Math.max(1, Math.round(Math.hypot(dx, dy) / 24));
     const sx = (wp.x - state.cameraX) * state.zoom + viewW / 2;
     const sy = (wp.y - state.cameraY) * state.zoom + viewH / 2;
 
-    const text = `${wp.label} · ${distMeters}m`;
+    const labelText = wp.label;
+    const distText = `${meters}m`;
     ctx.save();
-    ctx.font = "700 11.5px 'Consolas', 'Segoe UI', monospace";
-    const tw = Math.ceil(ctx.measureText(text).width);
-    const boxW = tw + 34;
-    const boxH = 24;
+    ctx.font = "600 11.5px 'Segoe UI', system-ui, sans-serif";
+    const lw = Math.ceil(ctx.measureText(labelText).width);
+    ctx.font = "700 11px 'Consolas', 'Segoe UI', monospace";
+    const dw = Math.ceil(ctx.measureText(distText).width);
+
+    const boxW = lw + dw + 64;
+    const boxH = 26;
     const marginX = Math.ceil(boxW / 2) + 12;
-    const marginTop = 86;
-    const marginBot = 96;
-    const clampedX = Math.max(marginX, Math.min(viewW - marginX, sx));
-    const clampedY = Math.max(marginTop, Math.min(viewH - marginBot, sy));
+    const marginTop = 52;
+    const marginBot = 58;
+    let clampedX = Math.max(marginX, Math.min(viewW - marginX, sx));
+    let clampedY = Math.max(marginTop, Math.min(viewH - marginBot, sy - 22));
+
+    if (clampedX + boxW / 2 > viewW - 186 && clampedY - boxH / 2 < 194) {
+      clampedY = 204;
+    }
+
     const angle = Math.atan2(dy, dx);
     const bx = Math.round(clampedX - boxW / 2);
     const by = Math.round(clampedY - boxH / 2);
 
-    ctx.fillStyle = 'rgba(11, 15, 20, 0.96)';
-    ctx.fillRect(bx, by, boxW, boxH);
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetY = 3;
+    this.roundRectPath(ctx, bx, by, boxW, boxH, 13);
+    ctx.fillStyle = 'rgba(13, 18, 24, 0.92)';
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
     ctx.strokeStyle = wp.color;
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(bx + 0.5, by + 0.5, boxW - 1, boxH - 1);
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
 
-    // Directional triangle arrow
     ctx.save();
-    ctx.translate(bx + 13, by + boxH / 2);
-    ctx.rotate(angle);
+    ctx.translate(bx + 14, by + boxH / 2);
     ctx.fillStyle = wp.color;
+    ctx.globalAlpha = 0.2;
     ctx.beginPath();
-    ctx.moveTo(6, 0);
-    ctx.lineTo(-4, -4.5);
-    ctx.lineTo(-2, 0);
-    ctx.lineTo(-4, 4.5);
+    ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.moveTo(5.5, 0);
+    ctx.lineTo(-3.5, -3.8);
+    ctx.lineTo(-1.8, 0);
+    ctx.lineTo(-3.5, 3.8);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
 
-    ctx.fillStyle = '#ffd48a';
+    ctx.font = "600 11.5px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = '#e6edf3';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, bx + 24, by + boxH / 2 + 0.5);
+    ctx.fillText(labelText, bx + 27, by + boxH / 2 + 0.5);
+
+    const chipX = bx + 32 + lw;
+    ctx.font = "700 11px 'Consolas', 'Segoe UI', monospace";
+    ctx.fillStyle = wp.color;
+    ctx.fillText(distText, chipX, by + boxH / 2 + 0.5);
+
+    const closeCx = bx + boxW - 13;
+    const closeCy = by + boxH / 2;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+    ctx.beginPath();
+    ctx.arc(closeCx, closeCy, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#9aa7b6';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(closeCx - 3, closeCy - 3);
+    ctx.lineTo(closeCx + 3, closeCy + 3);
+    ctx.moveTo(closeCx + 3, closeCy - 3);
+    ctx.lineTo(closeCx - 3, closeCy + 3);
+    ctx.stroke();
+    this.waypointCancelRect = { x: closeCx - 11, y: by - 2, w: 24, h: boxH + 4 };
     ctx.restore();
   }
 
@@ -1443,6 +1734,28 @@ export class WorldRenderer {
     ctx.restore();
   }
 
+  private roundRectPath(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    r: number
+  ): void {
+    const rad = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.lineTo(x + w - rad, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+    ctx.lineTo(x + w, y + h - rad);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    ctx.lineTo(x + rad, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+    ctx.lineTo(x, y + rad);
+    ctx.quadraticCurveTo(x, y, x + rad, y);
+    ctx.closePath();
+  }
+
   // Native 1:1 Screen-Space Typography: razor-sharp at ANY zoom or Windows DPI scale!
   private renderScreenSpaceTags(
     ctx: CanvasRenderingContext2D,
@@ -1462,32 +1775,65 @@ export class WorldRenderer {
 
       const isSign = t.size === 'sign';
       const isMd = t.size === 'md';
+      const hasDot = !isSign && !isMd;
       ctx.font = isSign
-        ? "700 12px 'Segoe UI', system-ui, sans-serif"
+        ? "700 11.5px 'Segoe UI', system-ui, sans-serif"
         : isMd
-          ? "600 11.5px 'Segoe UI', system-ui, sans-serif"
-          : "700 11px 'Consolas', 'Segoe UI', monospace";
+          ? "600 11px 'Segoe UI', system-ui, sans-serif"
+          : "600 10.5px 'Segoe UI', system-ui, sans-serif";
 
-      const padX = isSign ? 11 : 8;
-      const h = isSign ? 22 : isMd ? 20 : 17;
-      const w = Math.max(t.minWidth ?? 0, Math.ceil(ctx.measureText(t.text).width + padX * 2));
+      const padX = isSign ? 11 : isMd ? 10 : 8;
+      const h = isSign ? 21 : isMd ? 19 : 16;
+      const dotSpace = hasDot ? 8 : 0;
+      const w = Math.max(t.minWidth ?? 0, Math.ceil(ctx.measureText(t.text).width + padX * 2 + dotSpace));
       const left = Math.round(sx - w / 2);
       const top = Math.round(sy - h / 2);
 
-      // Sharp dark plate
-      ctx.fillStyle = t.bg ?? 'rgba(11, 15, 20, 0.94)';
-      ctx.fillRect(left, top, w, h);
+      if (isSign) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+        this.roundRectPath(ctx, left, top + 2, w, h, 5);
+        ctx.fill();
 
-      // Crisp 1px border + left accent bar
-      ctx.strokeStyle = isSign ? t.accent : '#2c3847';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(left + 0.5, top + 0.5, w - 1, h - 1);
-      ctx.fillStyle = t.accent;
-      ctx.fillRect(left, top, 3, h);
+        ctx.fillStyle = t.bg ?? 'rgba(18, 22, 29, 0.92)';
+        this.roundRectPath(ctx, left, top, w, h, 5);
+        ctx.fill();
 
-      // Crisp native text
+        ctx.strokeStyle = t.accent;
+        ctx.globalAlpha = 0.72;
+        ctx.lineWidth = 1.1;
+        this.roundRectPath(ctx, left + 0.5, top + 0.5, w - 1, h - 1, 5);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+        ctx.fillRect(left + 5, top + 1.5, w - 10, 1);
+      } else if (isMd) {
+        ctx.fillStyle = t.bg ?? 'rgba(15, 20, 27, 0.84)';
+        this.roundRectPath(ctx, left, top, w, h, 9);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.lineWidth = 1;
+        this.roundRectPath(ctx, left + 0.5, top + 0.5, w - 1, h - 1, 9);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = t.bg ?? 'rgba(12, 16, 22, 0.78)';
+        this.roundRectPath(ctx, left, top, w, h, 8);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.11)';
+        ctx.lineWidth = 0.9;
+        this.roundRectPath(ctx, left + 0.5, top + 0.5, w - 1, h - 1, 8);
+        ctx.stroke();
+
+        ctx.fillStyle = t.accent;
+        ctx.beginPath();
+        ctx.arc(left + 7.5, top + h / 2, 2.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       ctx.fillStyle = t.textColor ?? '#e6edf3';
-      ctx.fillText(t.text, sx + 1, top + h / 2 + 0.5);
+      ctx.fillText(t.text, sx + (hasDot ? 3.5 : 0), top + h / 2 + 0.5);
     }
 
     ctx.restore();
@@ -1556,8 +1902,63 @@ export class WorldRenderer {
       ctx.fillRect(rp.x * sx - 1.5, rp.y * sy - 1.5, 3, 3);
     }
 
+    if (state.activeWaypoint) {
+      const wp = state.activeWaypoint;
+      const { points } = this.getGpsRoute(state);
+      if (points.length >= 2) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(points[0].x * sx, points[0].y * sy);
+        for (let i = 1; i < points.length; i++) {
+          ctx.lineTo(points[i].x * sx, points[i].y * sy);
+        }
+        ctx.strokeStyle = wp.color;
+        ctx.globalAlpha = 0.35;
+        ctx.lineWidth = 3.2;
+        ctx.stroke();
+
+        ctx.globalAlpha = 0.96;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 3]);
+        ctx.lineDashOffset = -state.timeSec * 12;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
+      const wx = wp.x * sx;
+      const wy = wp.y * sy;
+      const pulse = (state.timeSec * 1.4) % 1;
+      ctx.save();
+      ctx.strokeStyle = wp.color;
+      ctx.globalAlpha = (1 - pulse) * 0.9;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(wx, wy, 3 + pulse * 5, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = wp.color;
+      ctx.beginPath();
+      ctx.arc(wx, wy, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#0b0e12';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.save();
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(state.player.x * sx - 2.5, state.player.y * sy - 2.5, 5, 5);
+    ctx.beginPath();
+    ctx.arc(state.player.x * sx, state.player.y * sy, 2.7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#0b0e12';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
     ctx.restore();
   }
 }

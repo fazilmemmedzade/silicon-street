@@ -1040,6 +1040,11 @@ export class GameEngine {
       } else if (k === '?' || k === '/' || k === 'h') {
         e.preventDefault();
         this.openGuide(0);
+      } else if (k === 'escape' && this.activeWaypoint) {
+        e.preventDefault();
+        this.activeWaypoint = null;
+        soundEngine.click();
+        this.toast('GPS marşrutu ləğv edildi.', 'info');
       }
     });
 
@@ -1058,6 +1063,12 @@ export class GameEngine {
       const rect = this.canvas.getBoundingClientRect();
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
+      if (this.activeWaypoint && this.renderer.isPointOnWaypointCancel(sx, sy)) {
+        this.activeWaypoint = null;
+        soundEngine.click();
+        this.toast('GPS marşrutu ləğv edildi.', 'info');
+        return;
+      }
       const wx = (sx - this.viewW / 2) / this.zoom + this.cameraX;
       const wy = (sy - this.viewH / 2) / this.zoom + this.cameraY;
 
