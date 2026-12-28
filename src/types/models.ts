@@ -369,7 +369,8 @@ export type InteractTargetType =
   | 'WHOLESALE_DESK'
   | 'CUSTOMS_TRUCK'
   | 'SHADY_DEALER'
-  | 'PARK_ATTRACTION';
+  | 'PARK_ATTRACTION'
+  | 'BENCH_REST';
 
 export type ParkActivityId = 'wheel' | 'arcade' | 'cafe' | 'shoot';
 

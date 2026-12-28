@@ -157,6 +157,7 @@ export class GameEngine {
   private stockerAutoTimer = 4.5;
   private assemblerAutoTimer = 11;
   private raidCheckedToday = false;
+  private sittingBench: { returnX: number; returnY: number } | null = null;
   private running = false;
   private unreadChatCount = 0;
   private leaderboardEntries: LeaderboardEntry[] = [];
@@ -1462,6 +1463,9 @@ export class GameEngine {
     }
 
     if (dx !== 0 || dy !== 0) {
+      if (this.sittingBench) {
+        this.standUpFromBench();
+      }
       const moveSpeed = this.player.speed * this.speedBoostMult;
       const nx = this.player.x + dx * moveSpeed * dt;
       const ny = this.player.y + dy * moveSpeed * dt;
@@ -1470,14 +1474,42 @@ export class GameEngine {
       this.player.walkFrame += dt * 11;
       if (Math.abs(dx) > Math.abs(dy)) this.player.dir = dx > 0 ? 'right' : 'left';
       else this.player.dir = dy > 0 ? 'down' : 'up';
+    } else if (this.sittingBench) {
+      this.player.walkFrame += dt * 3;
     }
+  }
+
+  private standUpFromBench(): void {
+    if (!this.sittingBench) return;
+    this.player.x = this.sittingBench.returnX;
+    this.player.y = this.sittingBench.returnY;
+    this.sittingBench = null;
   }
 
   private isBlocked(px: number, py: number): boolean {
     if (px < 16 || py < 16 || px > WORLD_WIDTH - 16 || py > WORLD_HEIGHT - 16) return true;
-    const tx = Math.floor(px / TILE_SIZE);
-    const ty = Math.floor(py / TILE_SIZE);
-    return Boolean(this.map.solid[ty]?.[tx]);
+    const corners: Array<[number, number]> = [
+      [px - 7, py - 6],
+      [px + 7, py - 6],
+      [px - 7, py + 4],
+      [px + 7, py + 4],
+    ];
+    for (const [cx, cy] of corners) {
+      const tx = Math.floor(cx / TILE_SIZE);
+      const ty = Math.floor(cy / TILE_SIZE);
+      if (this.map.solid[ty]?.[tx]) return true;
+    }
+    const headCorners: Array<[number, number]> = [
+      [px - 7, py - 20],
+      [px + 7, py - 20],
+    ];
+    for (const [cx, cy] of headCorners) {
+      const tx = Math.floor(cx / TILE_SIZE);
+      const ty = Math.floor(cy / TILE_SIZE);
+      const t = this.map.tiles[ty]?.[tx];
+      if (this.map.solid[ty]?.[tx] && (t === 3 || t === 5)) return true;
+    }
+    return false;
   }
 
   private findNearestInteractable(): InteractTarget | null {
@@ -1613,6 +1645,38 @@ export class GameEngine {
       });
     }
 
+    // Street & Park Benches (interactive rest)
+    for (const p of this.map.props) {
+      if (p.kind !== 'BENCH') continue;
+      consider({
+        type: 'BENCH_REST',
+        label: this.sittingBench ? 'Qalx' : 'Skameyka',
+        subLabel: this.sittingBench ? 'Ayağa qalx' : 'Otur · Dincəl',
+        x: (p.tx + 0.5) * TILE_SIZE,
+        y: (p.ty + 0.48) * TILE_SIZE,
+      });
+    }
+    const parkZone = MAP_ZONES.find((z) => z.id === 'PARK');
+    if (parkZone) {
+      const vPathX = (parkZone.x + 4) * TILE_SIZE;
+      const hPathY = (parkZone.y + 3) * TILE_SIZE;
+      const parkBenches: Array<[number, number]> = [
+        [vPathX - 30 + 18.4, hPathY - 30 + 18.4],
+        [vPathX + TILE_SIZE * 2 - 4 + 18.4, hPathY - 30 + 18.4],
+        [vPathX - 30 + 18.4, hPathY + TILE_SIZE + 2 + 18.4],
+        [vPathX + TILE_SIZE * 2 - 4 + 18.4, hPathY + TILE_SIZE + 2 + 18.4],
+      ];
+      for (const [bx, by] of parkBenches) {
+        consider({
+          type: 'BENCH_REST',
+          label: this.sittingBench ? 'Qalx' : 'Park Skameykası',
+          subLabel: this.sittingBench ? 'Ayağa qalx' : 'Otur · Dincəl',
+          x: bx,
+          y: by,
+        });
+      }
+    }
+
     return best;
   }
 
@@ -1625,7 +1689,22 @@ export class GameEngine {
     if (!t) return;
     soundEngine.click();
 
-    if (t.type === 'PLOT_SIGN' && t.plotId) {
+    if (t.type === 'BENCH_REST') {
+      if (this.sittingBench) {
+        this.standUpFromBench();
+        this.toast('Skameykadan qalxdın.', 'info');
+        return;
+      }
+      this.sittingBench = { returnX: this.player.x, returnY: this.player.y };
+      this.player.x = t.x;
+      this.player.y = t.y + 3;
+      this.player.dir = 'down';
+      this.speedBoostMult = 1.18;
+      this.speedBoostTimer = 20;
+      soundEngine.cashChime();
+      this.toast('Skameykada oturdun (+18% sürət bonusu)! Qalxmaq üçün hərəkət et və ya [E] bas.', 'ok');
+      return;
+    } else if (t.type === 'PLOT_SIGN' && t.plotId) {
       this.activeErpTab = 'BRANCHES';
       this.openModal('ERP');
     } else if (t.type === 'CASH_COUNTER' && t.plotId) {
@@ -4104,8 +4183,12 @@ export class GameEngine {
       this.plots.find((p) => p.plotId === this.getPrimaryOwnedPlotId()) ??
       this.plots[0];
     const door = getDoorEntryPixel(plot);
+    const doorOutside = {
+      x: door.x,
+      y: door.y + (plot.doorTileY === plot.y + plot.h - 1 ? 26 : -26),
+    };
     c.state = 'LEAVING';
-    c.waypoints = [door, { x: door.x + 280, y: door.y }];
+    c.waypoints = [door, doorOutside, { x: door.x + 280, y: doorOutside.y }];
   }
 
   private recordRevenue(plotId: number, amount: number): void {
@@ -4416,6 +4499,7 @@ export class GameEngine {
       zoom: this.zoom,
       timeSec: this.timeSec,
       shadyActive: this.isShadyActive(),
+      isSitting: this.sittingBench !== null,
       guideSpotlight: activeGuideStep
         ? {
             x: activeGuideStep.focusX,

@@ -163,6 +163,11 @@ export function spawnCustomerForPlot(
     dialogue = 'Vitrinə baxıram, sərfəli qiymət olsa alacağam.';
   }
 
+  const doorOutside = {
+    x: door.x,
+    y: door.y + (plot.doorTileY === plot.y + plot.h - 1 ? 26 : -26),
+  };
+
   return {
     id: nextUid('cust'),
     name,
@@ -174,7 +179,7 @@ export function spawnCustomerForPlot(
     walkFrame: 0,
     targetX: door.x,
     targetY: door.y,
-    waypoints: [door, counter],
+    waypoints: [doorOutside, door, counter],
     targetPlotId: plot.plotId,
     state: 'WALKING_TO_SHOP',
     intent,

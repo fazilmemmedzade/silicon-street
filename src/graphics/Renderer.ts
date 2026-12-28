@@ -40,6 +40,7 @@ export interface RenderContextState {
   shadyActive: boolean;
   guideSpotlight?: { x: number; y: number; w: number; h: number } | null;
   activeWaypoint?: { label: string; x: number; y: number; color: string } | null;
+  isSitting?: boolean;
 }
 
 interface ScreenTag {
@@ -84,6 +85,17 @@ export class WorldRenderer {
     ctx.scale(state.zoom, state.zoom);
     ctx.translate(-state.cameraX, -state.cameraY);
 
+    ctx.fillStyle = '#121820';
+    ctx.fillRect(-1200, -1200, WORLD_WIDTH + 2400, WORLD_HEIGHT + 2400);
+    ctx.strokeStyle = '#2b3644';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(-2, -2, WORLD_WIDTH + 4, WORLD_HEIGHT + 4);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    ctx.clip();
+
     const halfW = viewW / (2 * state.zoom) + TILE_SIZE * 2;
     const halfH = viewH / (2 * state.zoom) + TILE_SIZE * 2;
     const minCol = Math.max(0, Math.floor((state.cameraX - halfW) / TILE_SIZE));
@@ -104,7 +116,9 @@ export class WorldRenderer {
     this.drawGuideSpotlight(ctx, state.guideSpotlight, state.timeSec);
     this.drawWaypointBeacon(ctx, state.activeWaypoint, state.timeSec);
     this.drawNightLighting(ctx, state);
+    this.drawAmbientMotes(ctx, state);
 
+    ctx.restore(); // exit map clip
     ctx.restore(); // exit zoomed world transform -> back to crisp 1:1 CSS/DPR screen space!
 
     // Render all world signs, nameplates, and price tags at native 1:1 Retina screen pixels (ZERO blur!)
@@ -262,71 +276,113 @@ export class WorldRenderer {
     const w = park.w * TILE_SIZE;
     const h = park.h * TILE_SIZE;
 
-    // Trimmed lush lawn checkerboard inside the 10x7 park
+    // Natural textured park grass
+    const grassSpr = this.atlas.tiles.grass;
     for (let ry = park.y; ry < park.y + park.h; ry++) {
       for (let rx = park.x; rx < park.x + park.w; rx++) {
-        ctx.fillStyle = (rx + ry) % 2 === 0 ? '#1f4a2c' : '#245432';
-        ctx.fillRect(rx * TILE_SIZE, ry * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+        this.drawHiSprite(ctx, grassSpr, rx * TILE_SIZE, ry * TILE_SIZE, 1, 1);
       }
     }
 
-    // Crisp stone cross pathways leading to center fountain
-    ctx.fillStyle = '#474e57';
-    ctx.fillRect((park.x + 4) * TILE_SIZE, y + 2, TILE_SIZE * 2, h - 4);
-    ctx.fillRect(x + 2, (park.y + 3) * TILE_SIZE, w - 4, TILE_SIZE);
-    ctx.strokeStyle = '#6c7684';
+    // Cobblestone cross pathways leading to center fountain
+    const vPathX = (park.x + 4) * TILE_SIZE;
+    const hPathY = (park.y + 3) * TILE_SIZE;
+    ctx.fillStyle = '#3f4752';
+    ctx.fillRect(vPathX, y + 2, TILE_SIZE * 2, h - 4);
+    ctx.fillRect(x + 2, hPathY, w - 4, TILE_SIZE);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+    for (let py = y + 6; py < y + h - 8; py += 16) {
+      ctx.fillRect(vPathX + 4, py, TILE_SIZE - 6, 12);
+      ctx.fillRect(vPathX + TILE_SIZE + 2, py, TILE_SIZE - 6, 12);
+    }
+    for (let px = x + 6; px < x + w - 8; px += 16) {
+      ctx.fillRect(px, hPathY + 4, 12, TILE_SIZE - 8);
+    }
+    ctx.strokeStyle = '#647080';
     ctx.lineWidth = 1;
-    ctx.strokeRect((park.x + 4) * TILE_SIZE + 0.5, y + 2.5, TILE_SIZE * 2 - 1, h - 5);
+    ctx.strokeRect(vPathX + 0.5, y + 2.5, TILE_SIZE * 2 - 1, h - 5);
 
-    // Subtle stone perimeter curb with top/bottom entrances
+    // Stone perimeter curb with top/bottom entrances
     ctx.fillStyle = '#737d8a';
-    // Top border split
-    ctx.fillRect(x, y, TILE_SIZE * 4, 4);
-    ctx.fillRect(x + TILE_SIZE * 6, y, TILE_SIZE * 4, 4);
-    // Bottom border split
-    ctx.fillRect(x, y + h - 4, TILE_SIZE * 4, 4);
-    ctx.fillRect(x + TILE_SIZE * 6, y + h - 4, TILE_SIZE * 4, 4);
-    // Side borders
-    ctx.fillRect(x, y, 4, h);
-    ctx.fillRect(x + w - 4, y, 4, h);
+    ctx.fillRect(x, y, TILE_SIZE * 4, 5);
+    ctx.fillRect(x + TILE_SIZE * 6, y, TILE_SIZE * 4, 5);
+    ctx.fillRect(x, y + h - 5, TILE_SIZE * 4, 5);
+    ctx.fillRect(x + TILE_SIZE * 6, y + h - 5, TILE_SIZE * 4, 5);
+    ctx.fillRect(x, y, 5, h);
+    ctx.fillRect(x + w - 5, y, 5, h);
 
-    // Corner flowerbeds (clean industrial park accents, sharp corners)
-    const beds: Array<[number, number, string]> = [
-      [x + 12, y + 10, '#d9822b'],
-      [x + w - 28, y + 10, '#f2cc72'],
-      [x + 12, y + h - 18, '#e85d75'],
-      [x + w - 28, y + h - 18, '#4b8bbe'],
+    // Lush corner & pathway flowerbeds
+    const beds: Array<[number, number, string, string]> = [
+      [x + 12, y + 12, '#f43f5e', '#fbbf24'],
+      [x + w - 34, y + 12, '#fbbf24', '#f43f5e'],
+      [x + 12, y + h - 22, '#38bdf8', '#a855f7'],
+      [x + w - 34, y + h - 22, '#a855f7', '#38bdf8'],
     ];
-    for (const [bx, by, col] of beds) {
-      ctx.fillStyle = '#2b241c';
-      ctx.fillRect(bx, by, 16, 8);
-      ctx.fillStyle = col;
-      ctx.fillRect(bx + 2, by + 2, 4, 4);
-      ctx.fillRect(bx + 10, by + 2, 4, 4);
+    for (const [bx, by, col1, col2] of beds) {
+      ctx.fillStyle = '#3b2b1d';
+      ctx.fillRect(bx, by, 22, 10);
+      ctx.fillStyle = '#166534';
+      ctx.fillRect(bx + 2, by + 2, 18, 6);
+      ctx.fillStyle = col1;
+      ctx.fillRect(bx + 3, by + 3, 4, 4);
+      ctx.fillRect(bx + 15, by + 3, 4, 4);
+      ctx.fillStyle = col2;
+      ctx.fillRect(bx + 9, by + 2, 4, 4);
     }
 
-    // Center animated fountain (tx 28..29, ty 53)
+    // Detailed slatted oak & cast-iron benches beside the central path
+    const benchSpots: Array<[number, number]> = [
+      [vPathX - 30, hPathY - 30],
+      [vPathX + TILE_SIZE * 2 - 4, hPathY - 30],
+      [vPathX - 30, hPathY + TILE_SIZE + 2],
+      [vPathX + TILE_SIZE * 2 - 4, hPathY + TILE_SIZE + 2],
+    ];
+    for (const [bx, by] of benchSpots) {
+      this.drawHiSprite(ctx, this.atlas.props.BENCH, bx, by, 1.15, 1.15);
+    }
+
+    // Center multi-tier stone fountain (tx 28..29, ty 53)
     const f = state.map.props.find((p) => p.kind === 'FOUNTAIN');
     if (f) {
       const fx = (f.tx + 1) * TILE_SIZE;
       const fy = (f.ty + 0.5) * TILE_SIZE;
-      ctx.fillStyle = '#636d7a';
-      ctx.fillRect(f.tx * TILE_SIZE + 2, f.ty * TILE_SIZE - 4, TILE_SIZE * 2 - 4, TILE_SIZE + 8);
-      ctx.fillStyle = '#1b4f7a';
-      ctx.fillRect(f.tx * TILE_SIZE + 6, f.ty * TILE_SIZE, TILE_SIZE * 2 - 12, TILE_SIZE);
-      const r1 = 4 + ((state.timeSec * 14) % 14);
-      const r2 = 4 + (((state.timeSec * 14) + 7) % 14);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(fx, fy + 3, 30, 18, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#6c7785';
+      ctx.beginPath();
+      ctx.ellipse(fx, fy, 28, 17, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#154e7a';
+      ctx.beginPath();
+      ctx.ellipse(fx, fy, 23, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const r1 = 4 + ((state.timeSec * 12) % 14);
+      const r2 = 4 + (((state.timeSec * 12) + 7) % 14);
       ctx.strokeStyle = 'rgba(147, 197, 253, 0.72)';
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.3;
       ctx.beginPath();
-      ctx.ellipse(fx, fy, r1 * 1.4, r1 * 0.7, 0, 0, Math.PI * 2);
+      ctx.ellipse(fx, fy, r1 * 1.4, r1 * 0.75, 0, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(191, 219, 254, 0.45)';
+      ctx.strokeStyle = 'rgba(219, 234, 254, 0.45)';
       ctx.beginPath();
-      ctx.ellipse(fx, fy, r2 * 1.4, r2 * 0.7, 0, 0, Math.PI * 2);
+      ctx.ellipse(fx, fy, r2 * 1.4, r2 * 0.75, 0, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.fillStyle = '#dbeafe';
-      ctx.fillRect(fx - 2, fy - 4 - Math.abs(Math.sin(state.timeSec * 6)) * 4, 4, 6);
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.beginPath();
+      ctx.arc(fx, fy, 5, 0, Math.PI * 2);
+      ctx.fill();
+      const jetH = 5 + Math.abs(Math.sin(state.timeSec * 6.5)) * 5;
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(fx - 1.5, fy - jetH, 3, jetH);
     }
 
     // 4 interactive park attraction stalls (sharp industrial aesthetic)
@@ -720,6 +776,16 @@ export class WorldRenderer {
           this.drawHiSprite(ctx, spr, px, py, 4, 2);
         } else if (p.kind === 'VAN') {
           this.drawHiSprite(ctx, spr, px, py, 2, 1);
+        } else if (p.kind === 'TREE') {
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
+          ctx.beginPath();
+          ctx.ellipse(px + 16, py + 27, 13, 6, 0, 0, Math.PI * 2);
+          ctx.fill();
+          this.drawHiSprite(ctx, spr, px, py, 1, 1);
+        } else if (p.kind === 'BENCH') {
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+          ctx.fillRect(px - 1, py + 25, 34, 6);
+          this.drawHiSprite(ctx, spr, px - 4, py - 5, 1.25, 1.25);
         } else {
           this.drawHiSprite(ctx, spr, px, py, 1, 1);
         }
@@ -880,7 +946,8 @@ export class WorldRenderer {
           playerSkin.palette,
           1.05,
           playerSkin.badgeKind,
-          selfStyleVariant
+          selfStyleVariant,
+          Boolean(state.isSitting)
         );
         const isFounderSelf =
           playerSkin.id === 'founder_skin' ||
@@ -1271,10 +1338,12 @@ export class WorldRenderer {
   ): void {
     if (!target) return;
     const pulse = 0.65 + Math.sin(timeSec * 6) * 0.3;
+    const hw = target.type === 'BENCH_REST' ? 20 : 17;
+    const hh = target.type === 'BENCH_REST' ? 13 : 17;
     ctx.save();
     ctx.strokeStyle = `rgba(217, 130, 43, ${pulse})`;
     ctx.lineWidth = 1.8;
-    ctx.strokeRect(target.x - 17, target.y - 17, 34, 34);
+    ctx.strokeRect(target.x - hw, target.y - hh, hw * 2, hh * 2);
     ctx.restore();
   }
 
@@ -1402,25 +1471,48 @@ export class WorldRenderer {
   }
 
   private drawNightLighting(ctx: CanvasRenderingContext2D, state: RenderContextState): void {
+    const m = state.gameMinutes;
     let darkness = 0;
-    if (state.gameMinutes > 1080) {
-      darkness = Math.min(0.54, ((state.gameMinutes - 1080) / 180) * 0.54);
-    } else if (state.gameMinutes < 540) {
-      darkness = ((540 - state.gameMinutes) / 60) * 0.18;
+    let warmTint = 0;
+
+    if (m >= 1020 && m < 1170) {
+      const t = (m - 1020) / 150;
+      warmTint = Math.sin(t * Math.PI) * 0.16;
+      darkness = t * t * 0.50;
+    } else if (m >= 1170 || m < 300) {
+      darkness = 0.50;
+    } else if (m >= 300 && m < 480) {
+      const t = (m - 300) / 180;
+      darkness = (1 - t) * (1 - t) * 0.50;
+      warmTint = Math.sin(t * Math.PI) * 0.12;
     }
-    if (darkness <= 0.02) return;
+
+    if (darkness <= 0.01 && warmTint <= 0.01) return;
 
     ctx.save();
-    ctx.fillStyle = `rgba(6, 10, 18, ${darkness})`;
-    ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    if (warmTint > 0.01) {
+      ctx.fillStyle = `rgba(217, 119, 46, ${warmTint.toFixed(3)})`;
+      ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    }
+    if (darkness > 0.01) {
+      ctx.fillStyle = `rgba(6, 10, 18, ${darkness.toFixed(3)})`;
+      ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    }
+
+    const lampStrength = Math.min(1, darkness * 1.9);
+    if (lampStrength <= 0.02) {
+      ctx.restore();
+      return;
+    }
 
     ctx.globalCompositeOperation = 'lighter';
     for (const p of state.map.props) {
       if (p.kind === 'LAMP') {
         const lx = p.tx * TILE_SIZE + 16;
         const ly = p.ty * TILE_SIZE + 16;
+        const flicker = 0.94 + Math.sin(state.timeSec * 3.2 + p.tx * 1.7 + p.ty) * 0.06;
         const grad = ctx.createRadialGradient(lx, ly, 4, lx, ly, 88);
-        grad.addColorStop(0, `rgba(242, 186, 92, ${darkness * 0.56})`);
+        grad.addColorStop(0, `rgba(242, 186, 92, ${(lampStrength * 0.32 * flicker).toFixed(3)})`);
         grad.addColorStop(1, 'rgba(242, 186, 92, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
@@ -1433,11 +1525,32 @@ export class WorldRenderer {
       const cx = (plot.x + plot.w / 2) * TILE_SIZE;
       const cy = (plot.y + plot.h / 2) * TILE_SIZE;
       const grad = ctx.createRadialGradient(cx, cy, 10, cx, cy, plot.w * 24);
-      grad.addColorStop(0, `rgba(230, 195, 130, ${darkness * 0.34})`);
+      grad.addColorStop(0, `rgba(230, 195, 130, ${(lampStrength * 0.22).toFixed(3)})`);
       grad.addColorStop(1, 'rgba(230, 195, 130, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.arc(cx, cy, plot.w * 24, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  private drawAmbientMotes(ctx: CanvasRenderingContext2D, state: RenderContextState): void {
+    const isNight = state.gameMinutes >= 1080 || state.gameMinutes < 420;
+    const minX = state.cameraX - 680;
+    const minY = state.cameraY - 420;
+    ctx.save();
+    for (let i = 0; i < 16; i++) {
+      const mx = minX + ((i * 197 + state.timeSec * (isNight ? 10 : 18)) % 1360);
+      const my =
+        minY +
+        ((i * 131 + Math.sin(state.timeSec * 0.9 + i) * 26 + state.timeSec * 6) % 840);
+      const alpha = (0.25 + 0.25 * Math.sin(state.timeSec * 2.2 + i * 1.4)) * (isNight ? 1.15 : 0.75);
+      ctx.fillStyle = isNight
+        ? `rgba(255, 214, 130, ${alpha})`
+        : `rgba(226, 232, 240, ${alpha * 0.65})`;
+      ctx.beginPath();
+      ctx.arc(mx, my, isNight ? 1.6 : 1.3, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
