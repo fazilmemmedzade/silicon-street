@@ -1,4 +1,5 @@
 import { getSpec } from '../data/hardwareCatalog';
+import { findPath } from '../systems/Pathfinding';
 import {
   MAP_ZONES,
   MAX_BRANCHES_PER_ACCOUNT,
@@ -137,6 +138,11 @@ type ModalKind =
   | 'RELEASE_NOTES'
   | 'SETTINGS';
 
+/** Hərf düymələri fiziki mövqeyinə görə oxunur (AZ düzülüşündə W → Ü problemi olmasın). */
+function keyName(e: KeyboardEvent): string {
+  return /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key.toLowerCase();
+}
+
 export class GameEngine {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
@@ -191,6 +197,8 @@ export class GameEngine {
   private joyX = 0;
   private joyY = 0;
   private moveTarget: { x: number; y: number } | null = null;
+  private movePath: { x: number; y: number }[] = [];
+  private minimapTimer = 0;
   private interactTarget: InteractTarget | null = null;
 
   private activeModal: ModalKind = 'NONE';
@@ -1021,7 +1029,8 @@ export class GameEngine {
         if (e.key === 'Escape') this.closeModal();
         return;
       }
-      const k = e.key.toLowerCase();
+      if (e.ctrlKey || e.metaKey) return;
+      const k = keyName(e);
       if (k === 'escape') {
         if (this.guideActive) {
           this.closeGuide();
@@ -1075,8 +1084,18 @@ export class GameEngine {
     });
 
     window.addEventListener('keyup', (e) => {
-      this.keys.delete(e.key.toLowerCase());
+      this.keys.delete(keyName(e));
     });
+
+    // Pəncərə dəyişəndə basılı qalan düymələri burax və irəliləyişi saxla
+    window.addEventListener('blur', () => this.keys.clear());
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        this.keys.clear();
+        this.save(true);
+      }
+    });
+    window.addEventListener('pagehide', () => this.save(true));
 
     this.canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
@@ -1096,17 +1115,15 @@ export class GameEngine {
         this.triggerInteract();
         return;
       }
-      this.moveTarget = {
-        x: Math.max(TILE_SIZE, Math.min(WORLD_WIDTH - TILE_SIZE, wx)),
-        y: Math.max(TILE_SIZE, Math.min(WORLD_HEIGHT - TILE_SIZE, wy)),
-      };
+      this.walkTo(wx, wy);
     });
 
     this.minimapCanvas.addEventListener('mousedown', (e) => {
       const rect = this.minimapCanvas.getBoundingClientRect();
       const wx = ((e.clientX - rect.left) / rect.width) * WORLD_WIDTH;
       const wy = ((e.clientY - rect.top) / rect.height) * WORLD_HEIGHT;
-      this.moveTarget = { x: wx, y: wy };
+      if (this.activeModal !== 'NONE' || this.guideActive || !this.running) return;
+      this.walkTo(wx, wy);
     });
 
     // Auth screen handlers (Login / Register / Resume)
@@ -1250,7 +1267,7 @@ export class GameEngine {
   }
 
   private handleResize(): void {
-    const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+    const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
     const w = window.innerWidth;
     const h = window.innerHeight;
     this.dpr = dpr;
@@ -1262,6 +1279,7 @@ export class GameEngine {
     this.canvas.style.height = `${h}px`;
     this.minimapCanvas.width = Math.round(172 * dpr);
     this.minimapCanvas.height = Math.round(128 * dpr);
+    this.minimapTimer = -1;
   }
 
   private loop(ts: number): void {
@@ -1480,7 +1498,7 @@ export class GameEngine {
       const ty = this.moveTarget.y - this.player.y;
       const dist = Math.hypot(tx, ty);
       if (dist < 6) {
-        this.moveTarget = null;
+        this.moveTarget = this.movePath.shift() ?? null;
       } else {
         dx = tx / dist;
         dy = ty / dist;
@@ -1489,14 +1507,23 @@ export class GameEngine {
 
     if (dx !== 0 || dy !== 0) {
       const moveSpeed = this.player.speed * this.speedBoostMult;
-      const nx = this.player.x + dx * moveSpeed * dt;
-      const ny = this.player.y + dy * moveSpeed * dt;
+      // Hədəf nöqtəsini ötüb keçmə
+      const step = this.moveTarget
+        ? Math.min(moveSpeed * dt, Math.hypot(this.moveTarget.x - this.player.x, this.moveTarget.y - this.player.y))
+        : moveSpeed * dt;
+      const nx = this.player.x + dx * step;
+      const ny = this.player.y + dy * step;
       if (!this.isBlocked(nx, this.player.y)) this.player.x = nx;
       if (!this.isBlocked(this.player.x, ny)) this.player.y = ny;
       this.player.walkFrame += dt * 11;
       if (Math.abs(dx) > Math.abs(dy)) this.player.dir = dx > 0 ? 'right' : 'left';
       else this.player.dir = dy > 0 ? 'down' : 'up';
     }
+  }
+
+  private walkTo(x: number, y: number): void {
+    this.movePath = findPath(this.map.solid, TILE_SIZE, this.player, { x, y });
+    this.moveTarget = this.movePath.shift() ?? null;
   }
 
   private isBlocked(px: number, py: number): boolean {
@@ -4579,8 +4606,8 @@ export class GameEngine {
     if (!box || !lbl || !sub) return;
     if (this.interactTarget && this.activeModal === 'NONE' && !this.guideActive) {
       box.classList.add('visible');
-      lbl.textContent = this.interactTarget.label;
-      sub.textContent = this.interactTarget.subLabel;
+      if (lbl.textContent !== this.interactTarget.label) lbl.textContent = this.interactTarget.label;
+      if (sub.textContent !== this.interactTarget.subLabel) sub.textContent = this.interactTarget.subLabel;
     } else {
       box.classList.remove('visible');
     }
@@ -4689,7 +4716,8 @@ export class GameEngine {
     if (!el) return;
     const h = Math.floor(this.gameMinutes / 60) % 24;
     const m = Math.floor(this.gameMinutes % 60);
-    el.textContent = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    const text = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    if (el.textContent !== text) el.textContent = text;
   }
 
   private showSingleToast(el: HTMLElement, durationMs: number): void {
@@ -4778,13 +4806,11 @@ export class GameEngine {
       activeWaypoint: this.guideActive ? null : this.activeWaypoint,
     };
     this.renderer.render(this.ctx, this.viewW, this.viewH, this.dpr, state);
-    this.renderer.renderMinimap(
-      this.minimapCtx,
-      172,
-      128,
-      this.dpr,
-      state
-    );
+    // Mini xəritəni hər kadrda yox, saniyədə ~10 dəfə çək
+    if (this.timeSec - this.minimapTimer >= 0.1) {
+      this.minimapTimer = this.timeSec;
+      this.renderer.renderMinimap(this.minimapCtx, 172, 128, this.dpr, state);
+    }
   }
 
   private save(forceCloud = false): void {
