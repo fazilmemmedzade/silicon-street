@@ -1251,15 +1251,7 @@ export class GameEngine {
     document.getElementById('chat-form')?.addEventListener('submit', (e) => {
       e.preventDefault();
       const input = document.getElementById('chat-input') as HTMLInputElement;
-      const raw = input.value.trim();
-      // "/" ilə başlayan mətn hilə kodudur: çata heç vaxt göndərilmir
-      if (raw.startsWith('/')) {
-        input.value = '';
-        input.blur();
-        this.runCheat(raw);
-        return;
-      }
-      const text = censorProfanity(raw);
+      const text = censorProfanity(input.value.trim());
       if (!text) return;
       input.value = '';
       const msg: TradeMessage = {
@@ -1272,30 +1264,6 @@ export class GameEngine {
       };
       this.pushTradeMessage(msg, true);
     });
-  }
-
-  private runCheat(raw: string): void {
-    const code = raw.slice(1).trim().toLowerCase();
-    if (code === 'pul') {
-      this.player.cash += 10000;
-      this.toast('Hilə: +10,000 ₼', 'ok');
-    } else if (code === 'etibar') {
-      this.player.reputation = 100;
-      this.toast('Hilə: etibar 100 oldu', 'ok');
-    } else if (code === 'suret' || code === 'sürət') {
-      this.speedBoostMult = 2;
-      this.speedBoostTimer = 60;
-      this.toast('Hilə: 60 saniyə 2× sürət', 'ok');
-    } else if (code === 'komek' || code === 'kömək') {
-      this.toast('Hilələr: /pul · /etibar · /suret', 'info');
-      return;
-    } else {
-      this.toast('Belə hilə kodu yoxdur. /komek yaz.', 'danger');
-      return;
-    }
-    soundEngine.cashChime();
-    this.updateHud();
-    this.save(true);
   }
 
   private handleResize(): void {
@@ -1362,7 +1330,7 @@ export class GameEngine {
       this.speedBoostTimer = Math.max(0, this.speedBoostTimer - dt);
       if (this.speedBoostTimer === 0) {
         this.speedBoostMult = 1;
-        this.toast('Sürət bonusu bitdi.', 'info');
+        this.toast('Kafe sürət bonusu bitdi.', 'info');
       }
     }
     if (this.activeModal === 'NONE' && !this.guideActive) {
