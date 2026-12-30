@@ -1,5 +1,6 @@
 import { createClient, RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { MAX_BRANCHES_PER_ACCOUNT, TOTAL_PLOTS_COUNT } from '../data/neighborhoodMap';
+import { getServerId, setServerId, SERVER_CAPACITY } from './servers';
 import { getPlayerSkin, isWinterGiftActive } from '../data/cosmeticsCatalog';
 import {
   censorProfanity,
@@ -1280,7 +1281,7 @@ export class SupabaseService {
         realtime: { params: { eventsPerSecond: 10 } },
       });
 
-      this.channel = this.client.channel('silicon-street-world', {
+      this.channel = this.client.channel(`silicon-street-server-${getServerId()}`, {
         config: { broadcast: { self: false }, presence: { key: localPlayer.id } },
       });
 
@@ -1386,6 +1387,7 @@ export class SupabaseService {
           }
         )
         .on('presence', { event: 'sync' }, () => {
+          this.checkServerCapacity(localPlayer.id);
           this.emitPlayers();
         })
         .subscribe((state) => {
@@ -1425,6 +1427,22 @@ export class SupabaseService {
         error: err instanceof Error ? err.message : 'Qoşulma xətası',
       };
       this.callbacks.onStatusChange(this.getStatus());
+    }
+  }
+
+  /** Server doludursa (20 nəfər) digərinə keçməyi təklif edir. */
+  private checkServerCapacity(localId: string): void {
+    const state = (this.channel?.presenceState() ?? {}) as Record<string, Array<{ onlineAt?: number }>>;
+    const mine = state[localId]?.[0]?.onlineAt;
+    if (!mine) return;
+    const before = Object.entries(state).filter(([id, list]) => id !== localId && (list[0]?.onlineAt ?? mine) < mine);
+    if (before.length < SERVER_CAPACITY) return;
+    const current = getServerId();
+    const other = current === 1 ? 2 : 1;
+    void this.disconnect();
+    if (window.confirm(`Server ${current} doludur (${SERVER_CAPACITY}/${SERVER_CAPACITY}). Server ${other}-yə keçilsin?`)) {
+      setServerId(other);
+      window.location.reload();
     }
   }
 

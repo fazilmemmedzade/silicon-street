@@ -40,7 +40,8 @@ export function computeSharedWorldTime(nowMs: number): { day: number; gameMinute
   const elapsedSec = Math.max(0, (nowMs - WORLD_TIME_EPOCH_MS) / 1000);
   const totalMin = elapsedSec * WORLD_MIN_PER_REAL_SEC;
   const day = Math.floor(totalMin / WORLD_DAY_SPAN_MIN) + 1;
-  const gameMinutes = WORLD_DAY_START_MIN + (totalMin % WORLD_DAY_SPAN_MIN);
+  // Saat real Bakı vaxtıdır (UTC+4); oyun günü əvvəlki kimi 6 dəqiqədir
+  const gameMinutes = (nowMs / 60000 + 240) % 1440;
   return { day, gameMinutes };
 }
 

@@ -1,17 +1,42 @@
 import { MapZone, ShopPlot } from '../types/models';
 
 export const TILE_SIZE = 32;
-export const MAP_COLS = 77;
-export const MAP_ROWS = 58;
+export const MAP_COLS = 150;
+export const MAP_ROWS = 130;
 export const WORLD_WIDTH = MAP_COLS * TILE_SIZE;
 export const WORLD_HEIGHT = MAP_ROWS * TILE_SIZE;
 export const MAX_BRANCHES_PER_ACCOUNT = 5;
-export const TOTAL_PLOTS_COUNT = 32;
+export const TOTAL_PLOTS_COUNT = 40;
 
 // Tile codes:
 // 0 = grass/park, 1 = asphalt road, 2 = sidewalk, 3 = building wall, 4 = shop floor
 // 5 = glass storefront, 6 = door, 7 = crosswalk, 8 = wholesale floor, 9 = plaza stone, 10 = alley concrete
 export type TileType = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+
+export const AVENUE_ROWS = [12, 25, 38, 66, 82, 98]; // üfüqi yolların yuxarı sətri
+export const STREET_COLS = [43, 78, 113]; // şaquli yolların sol sütunu
+
+/** İçinə girilə bilən evlər və köşklər. Qapı alt divarın ortasındadır. */
+export const HOUSES: { x: number; y: number; w: number; h: number; kiosk?: boolean }[] = [];
+for (let y = 3; y + 5 < 111; y += 8) {
+  for (let x = 4; x + 6 < MAP_COLS - 2; x += 9) {
+    const shopArea = x < 103 && y < 58; // dükanlar və park
+    const onRoad =
+      AVENUE_ROWS.some((a) => y - 1 < a + 3 && y + 6 > a) || STREET_COLS.some((s) => x - 1 < s + 3 && x + 7 > s);
+    if (!shopArea && !onRoad) HOUSES.push({ x, y, w: 6, h: 5 });
+  }
+}
+
+// Cənubda 20 köşk
+for (const y of [114, 122]) {
+  for (const x of [5, 13, 21, 29, 49, 57, 65, 84, 92, 100]) HOUSES.push({ x, y, w: 5, h: 4, kiosk: true });
+}
+
+export function getHouseAtPixel(px: number, py: number) {
+  const tx = px / TILE_SIZE;
+  const ty = py / TILE_SIZE;
+  return HOUSES.find((h) => tx >= h.x && tx < h.x + h.w && ty >= h.y && ty < h.y + h.h) ?? null;
+}
 
 export interface WorldProp {
   kind: 'TREE' | 'LAMP' | 'BENCH' | 'TRUCK' | 'CRATE' | 'SIGN' | 'TRASH' | 'SHADY_SPOT' | 'VAN' | 'PARK_SPOT' | 'FOUNTAIN';
@@ -968,6 +993,30 @@ export function createInitialPlots(
     p.staffCounts = {};
   }
 
+  // Şərq məhəlləsi: 8 yeni bahalı obyekt (#33–#40)
+  const template = plots[11]; // #12
+  [83, 93].forEach((x, col) => {
+    [4, 17, 30, 43].forEach((y, row) => {
+      const plotId = 33 + col * 4 + row;
+      plots.push({
+        ...template,
+        plotId,
+        title: `Obyekt #${plotId}`,
+        x,
+        y,
+        doorTileX: x + 3,
+        doorTileY: row === 0 ? y + 5 : y,
+        rentPerDay: 320 + col * 40 + row * 10,
+        purchaseDeposit: 3000 + col * 500 + row * 100,
+        staff: { ...template.staff },
+        ledger: mkLedger(),
+      });
+    });
+  });
+
+  // İcarə hamı üçün 2.5 dəfə baha
+  for (const plot of plots) plot.rentPerDay = Math.round(plot.rentPerDay * 2.5);
+
   const starter = plots.find((p) => p.plotId === starterPlotId);
   if (starter && localPlayerId) {
     starter.ownerId = localPlayerId;
@@ -1082,7 +1131,7 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
   };
 
   // Sidewalks covering main city blocks
-  fillRect(2, 2, MAP_COLS - 3, 49, 2);
+  fillRect(2, 2, MAP_COLS - 3, MAP_ROWS - 4, 2);
 
   // Main horizontal avenue (y 12..14)
   fillRect(0, 12, MAP_COLS, 3, 1);
@@ -1092,6 +1141,11 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
   fillRect(0, 38, MAP_COLS, 3, 1);
   // Vertical connecting road (x 43..45)
   fillRect(43, 0, 3, MAP_ROWS, 1);
+  // Şərq məhəlləsinə gedən yol (x 78..80)
+  fillRect(78, 0, 3, MAP_ROWS, 1);
+  // Yeni cənub və şərq yolları
+  for (const a of AVENUE_ROWS.slice(3)) fillRect(0, a, MAP_COLS, 3, 1);
+  fillRect(113, 0, 3, MAP_ROWS, 1);
   // West vertical alley road (x 1..2)
   fillRect(1, 0, 2, MAP_ROWS, 1);
 
@@ -1104,6 +1158,8 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
     tiles[i][50] = 7;
     tiles[i][60] = 7;
     tiles[i][70] = 7;
+    tiles[i][88] = 7;
+    tiles[i][98] = 7;
   }
   for (let i = 25; i <= 27; i++) {
     tiles[i][8] = 7;
@@ -1113,6 +1169,8 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
     tiles[i][50] = 7;
     tiles[i][60] = 7;
     tiles[i][70] = 7;
+    tiles[i][88] = 7;
+    tiles[i][98] = 7;
   }
   for (let i = 38; i <= 40; i++) {
     tiles[i][8] = 7;
@@ -1122,6 +1180,8 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
     tiles[i][50] = 7;
     tiles[i][60] = 7;
     tiles[i][70] = 7;
+    tiles[i][88] = 7;
+    tiles[i][98] = 7;
   }
 
   // Green park border south
@@ -1174,6 +1234,19 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
         }
       }
     }
+  }
+
+  for (const h of HOUSES) {
+    fillRect(h.x, h.y, h.w, h.h, 3);
+    fillRect(h.x + 1, h.y + 1, h.w - 2, h.h - 2, 4);
+    for (let ry = h.y; ry < h.y + h.h; ry++) {
+      for (let rx = h.x; rx < h.x + h.w; rx++) {
+        solid[ry][rx] = rx === h.x || rx === h.x + h.w - 1 || ry === h.y || ry === h.y + h.h - 1;
+      }
+    }
+    const doorX = h.x + Math.floor(h.w / 2);
+    tiles[h.y + h.h - 1][doorX] = 6;
+    solid[h.y + h.h - 1][doorX] = false;
   }
 
   // Props (trees, lamps, benches, trucks, shady spot)

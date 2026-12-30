@@ -152,7 +152,7 @@ export function spawnCustomerForPlot(
         ? 'CORRUPT_BIOS'
         : pick(['CORRUPT_BIOS', 'DRY_PASTE', 'BLOWN_CAPACITOR', 'BURNT_VRM']);
     offeredItem.condition = 55;
-    repairReward = 120 + Math.floor(Math.random() * 75);
+    repairReward = 80 + Math.floor(Math.random() * 50);
     dialogue = `Detalım işləmir, düzəltsən ${repairReward} ₼ usta haqqı verirəm.`;
   } else if (intent === 'ORDER_PC') {
     const tpl = pick(ORDER_TEMPLATES_AZ);

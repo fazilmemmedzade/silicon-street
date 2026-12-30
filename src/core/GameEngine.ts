@@ -1,4 +1,5 @@
 import { getSpec } from '../data/hardwareCatalog';
+import { getServerId, setServerId, SERVER_CAPACITY, SERVER_IDS } from '../net/servers';
 import { findPath } from '../systems/Pathfinding';
 import {
   MAP_ZONES,
@@ -11,6 +12,7 @@ import {
   createInitialPlots,
   getDoorEntryPixel,
   getPlotAtPixel,
+  getHouseAtPixel,
   getShopFurniture,
 } from '../data/neighborhoodMap';
 import { soundEngine } from '../audio/SoundEngine';
@@ -138,6 +140,35 @@ type ModalKind =
   | 'RELEASE_NOTES'
   | 'SETTINGS';
 
+/** NPC satışından oyunçuya qalan hissə (15% vergi). */
+const SALE_INCOME = 0.85;
+const SCOOTER_PRICE = 50000;
+
+/** Giriş ekranında Server 1 / Server 2 seçimi. */
+function createServerPicker(): void {
+  const card = document.querySelector('#title-overlay .title-card');
+  if (!card || document.getElementById('server-picker')) return;
+  const row = document.createElement('div');
+  row.id = 'server-picker';
+  row.style.cssText = 'display:flex;gap:8px;margin:8px 0;';
+  const buttons = SERVER_IDS.map((id) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = `Server ${id} · maks. ${SERVER_CAPACITY}`;
+    btn.style.cssText = 'flex:1;padding:9px;';
+    btn.addEventListener('click', () => {
+      setServerId(id);
+      paint();
+    });
+    row.appendChild(btn);
+    return btn;
+  });
+  const paint = () =>
+    buttons.forEach((btn, i) => btn.classList.toggle('btn-primary', SERVER_IDS[i] === getServerId()));
+  paint();
+  card.insertBefore(row, document.getElementById('auth-resume-box'));
+}
+
 /** Hərf düymələri fiziki mövqeyinə görə oxunur (AZ düzülüşündə W → Ü problemi olmasın). */
 function keyName(e: KeyboardEvent): string {
   return /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key.toLowerCase();
@@ -199,6 +230,7 @@ export class GameEngine {
   private moveTarget: { x: number; y: number } | null = null;
   private movePath: { x: number; y: number }[] = [];
   private minimapTimer = 0;
+  private driving = false;
   private interactTarget: InteractTarget | null = null;
 
   private activeModal: ModalKind = 'NONE';
@@ -255,6 +287,8 @@ export class GameEngine {
     this.canvas = document.getElementById('world-canvas') as HTMLCanvasElement;
     this.ctx = this.canvas.getContext('2d')!;
     this.minimapCanvas = document.getElementById('minimap-canvas') as HTMLCanvasElement;
+    this.createScooterButton();
+    createServerPicker();
     this.minimapCtx = this.minimapCanvas.getContext('2d')!;
     this.renderer = new WorldRenderer();
 
@@ -803,8 +837,9 @@ export class GameEngine {
       this.syncServerExclusiveCosmetics(auth.grantedSkins ?? [], auth.grantedShopThemes ?? []);
       this.applyEquippedShopTheme();
     }
-
     await this.supabase.syncServerClock();
+    this.driving = false;
+
     const sharedTime = computeSharedWorldTime(this.supabase.getAuthoritativeNowMs());
     this.day = sharedTime.day;
     this.lastProcessedWorldDay = sharedTime.day;
@@ -1032,6 +1067,8 @@ export class GameEngine {
       }
       if (e.ctrlKey || e.metaKey) return;
       const k = keyName(e);
+      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+      if (k === 'v' && !e.repeat && !typing && this.running && this.activeModal === 'NONE') this.toggleScooter();
       if (k === 'escape') {
         if (this.guideActive) {
           this.closeGuide();
@@ -1279,7 +1316,7 @@ export class GameEngine {
     this.canvas.style.width = `${w}px`;
     this.canvas.style.height = `${h}px`;
     this.minimapCanvas.width = Math.round(172 * dpr);
-    this.minimapCanvas.height = Math.round(128 * dpr);
+    this.minimapCanvas.height = Math.round(149 * dpr);
     this.minimapTimer = -1;
   }
 
@@ -1509,7 +1546,7 @@ export class GameEngine {
     }
 
     if (dx !== 0 || dy !== 0) {
-      const moveSpeed = this.player.speed * this.speedBoostMult;
+      const moveSpeed = this.player.speed * (this.driving ? Math.max(2, this.speedBoostMult) : this.speedBoostMult);
       // Hədəf nöqtəsini ötüb keçmə
       const step = this.moveTarget
         ? Math.min(moveSpeed * dt, Math.hypot(this.moveTarget.x - this.player.x, this.moveTarget.y - this.player.y))
@@ -1529,7 +1566,57 @@ export class GameEngine {
     this.moveTarget = this.movePath.shift() ?? null;
   }
 
+  /** Skuteri al (bir dəfə), sonra min / düş. Dükanın içində minmək olmur. */
+  private toggleScooter(): void {
+    const player = this.player as typeof this.player & { hasScooter?: boolean };
+    if (!player.hasScooter) {
+      if (player.cash < SCOOTER_PRICE) {
+        this.toast(`Skuter ${SCOOTER_PRICE} ₼-dır. Pulunuz çatmır.`, 'danger');
+        return;
+      }
+      player.cash -= SCOOTER_PRICE;
+      player.hasScooter = true;
+      soundEngine.cashChime();
+      this.updateHud();
+      this.save(true);
+    } else {
+      if (!this.driving && (getPlotAtPixel(this.plots, player.x, player.y) || getHouseAtPixel(player.x, player.y))) {
+        this.toast('Skuterə minmək üçün əvvəlcə dükandan çıx.', 'danger');
+        return;
+      }
+      this.driving = !this.driving;
+    }
+    this.updateScooterButton();
+  }
+
+  private updateScooterButton(): void {
+    const btn = document.getElementById('btn-scooter');
+    if (!btn) return;
+    const owned = (this.player as { hasScooter?: boolean } | undefined)?.hasScooter;
+    const text = !owned ? `🛴 Skuter al · ${SCOOTER_PRICE} ₼` : this.driving ? '🚶 Düş' : '🛴 Min';
+    if (btn.textContent !== text) btn.textContent = text;
+  }
+
+  private createScooterButton(): void {
+    if (document.getElementById('btn-scooter')) return;
+    const host = document.getElementById('joystick')?.parentElement;
+    if (!host) return;
+    const btn = document.createElement('button');
+    btn.id = 'btn-scooter';
+    btn.type = 'button';
+    btn.textContent = `🛴 Skuter al · ${SCOOTER_PRICE} ₼`;
+    btn.title = 'Skuter (V)';
+    btn.style.cssText =
+      'position:absolute;right:16px;bottom:calc(20px + env(safe-area-inset-bottom, 0px));z-index:20;padding:12px 16px;pointer-events:auto;';
+    btn.addEventListener('click', () => {
+      btn.blur();
+      if (this.running && this.activeModal === 'NONE') this.toggleScooter();
+    });
+    host.appendChild(btn);
+  }
+
   private isBlocked(px: number, py: number): boolean {
+    if (this.driving && (getPlotAtPixel(this.plots, px, py) || getHouseAtPixel(px, py))) return true;
     if (px < 16 || py < 16 || px > WORLD_WIDTH - 16 || py > WORLD_HEIGHT - 16) return true;
     const tx = Math.floor(px / TILE_SIZE);
     const ty = Math.floor(py / TILE_SIZE);
@@ -2689,7 +2776,7 @@ export class GameEngine {
     this.player.stats.pcsBuilt += 1;
 
     if (orderCustomer?.pcRequirement) {
-      const pay = orderCustomer.pcRequirement.budget;
+      const pay = Math.round(orderCustomer.pcRequirement.budget * SALE_INCOME);
       this.player.cash += pay;
       this.player.reputation = Math.min(100, this.player.reputation + 6);
       this.recordRevenue(orderCustomer.targetPlotId, pay);
@@ -4060,7 +4147,7 @@ export class GameEngine {
     const saleMult = managerMult * getFloorSaleBonusMultiplier(floors) * (1 + Math.min(0.16, marketerCount * 0.08));
     const item = this.player.inventory.find((i) => i.branchPlotId === plotId && i.shelfPrice);
     if (item) {
-      const price = Math.round((item.shelfPrice ?? 100) * saleMult);
+      const price = Math.round((item.shelfPrice ?? 100) * saleMult * SALE_INCOME);
       this.player.cash += price;
       this.player.stats.partsSold += 1;
       this.player.inventory = this.player.inventory.filter((i) => i.uid !== item.uid);
@@ -4084,7 +4171,7 @@ export class GameEngine {
     }
     const pc = this.player.assembledPCs.find((p) => p.branchPlotId === plotId && p.shelfPrice);
     if (pc) {
-      const price = Math.round((pc.shelfPrice ?? 700) * saleMult * vipMult);
+      const price = Math.round((pc.shelfPrice ?? 700) * saleMult * vipMult * SALE_INCOME);
       this.player.cash += price;
       this.player.stats.partsSold += 1;
       this.player.assembledPCs = this.player.assembledPCs.filter((p) => p.uid !== pc.uid);
@@ -4726,6 +4813,8 @@ export class GameEngine {
   }
 
   private showSingleToast(el: HTMLElement, durationMs: number): void {
+    // Yuxarıdan adi bildirişlər çıxmır; yalnız xəbərdarlıqlar və düyməli təkliflər qalır
+    if (!el.classList.contains('danger') && !el.querySelector('button')) return;
     const wrap = document.getElementById('toast-container');
     if (!wrap) return;
     if (this.toastTimer !== null) {
@@ -4789,6 +4878,7 @@ export class GameEngine {
       map: this.map,
       plots: this.plots,
       player: this.player,
+      driving: this.driving,
       customers: this.customers,
       remotePlayers: [...this.botRivals, ...this.remoteOnlinePlayers],
       rivalListings: this.rivalListings,
@@ -4811,10 +4901,11 @@ export class GameEngine {
       activeWaypoint: this.guideActive ? null : this.activeWaypoint,
     };
     this.renderer.render(this.ctx, this.viewW, this.viewH, this.dpr, state);
+    this.updateScooterButton();
     // Mini xəritəni hər kadrda yox, saniyədə ~10 dəfə çək
     if (this.timeSec - this.minimapTimer >= 0.1) {
       this.minimapTimer = this.timeSec;
-      this.renderer.renderMinimap(this.minimapCtx, 172, 128, this.dpr, state);
+      this.renderer.renderMinimap(this.minimapCtx, 172, 149, this.dpr, state);
     }
   }
 

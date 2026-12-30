@@ -1,5 +1,9 @@
 import {
   DISTRICT_LABELS_AZ,
+  AVENUE_ROWS,
+  HOUSES,
+  getHouseAtPixel,
+  STREET_COLS,
   MAP_COLS,
   MAP_ROWS,
   MAP_ZONES,
@@ -29,6 +33,7 @@ export interface RenderContextState {
   map: NeighborhoodMapData;
   plots: ShopPlot[];
   player: PlayerState;
+  driving?: boolean;
   customers: CustomerNPC[];
   remotePlayers: RemotePlayerState[];
   rivalListings: PublicListing[];
@@ -95,7 +100,7 @@ export class WorldRenderer {
 
     this.drawTiles(ctx, state, minCol, maxCol, minRow, maxRow);
     this.drawParkZone(ctx, state, tags);
-    this.drawRoadCurbsAndMarkings(ctx);
+    this.drawRoadCurbsAndMarkings(ctx, state.player.x, state.player.y);
     this.drawShopInteriors(ctx, state, tags);
     this.drawWholesaleInterior(ctx, tags);
     this.drawProps(ctx, state, tags);
@@ -195,25 +200,74 @@ export class WorldRenderer {
     }
   }
 
-  private drawRoadCurbsAndMarkings(ctx: CanvasRenderingContext2D): void {
-    // Stone curbs bordering asphalt avenues
-    ctx.fillStyle = '#737d8a';
-    ctx.fillRect(0, 12 * TILE_SIZE - 2, WORLD_WIDTH, 2.5);
-    ctx.fillRect(0, 15 * TILE_SIZE - 0.5, WORLD_WIDTH, 2.5);
-    ctx.fillRect(0, 25 * TILE_SIZE - 2, WORLD_WIDTH, 2.5);
-    ctx.fillRect(0, 28 * TILE_SIZE - 0.5, WORLD_WIDTH, 2.5);
-    ctx.fillRect(0, 38 * TILE_SIZE - 2, WORLD_WIDTH, 2.5);
-    ctx.fillRect(0, 41 * TILE_SIZE - 0.5, WORLD_WIDTH, 2.5);
+  private drawHouses(ctx: CanvasRenderingContext2D, px: number, py: number): void {
+    const T = TILE_SIZE;
+    const roofs = ['#8d4a3c', '#3f6074', '#6b7a3f', '#7a5a3a'];
+    const inside = getHouseAtPixel(px, py);
+    const box = (x: number, y: number, w: number, h: number, color: string) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, w, h);
+    };
+    HOUSES.forEach((h, i) => {
+      const x = h.x * T;
+      const y = h.y * T;
+      const w = h.w * T;
+      const height = h.h * T;
+      const doorX = (h.x + Math.floor(h.w / 2)) * T;
+      if (h === inside) {
+        // İçəridə olanda dam açılır
+        box(x, y, w, height, '#4b4038');
+        box(x + T, y + T, w - 2 * T, height - 2 * T, '#a88a64');
+        box(doorX, y + height - T, T, T, '#a88a64');
+        box(x + T + 4, y + T + 4, T * 1.4, T * 0.6, h.kiosk ? '#d9822b' : '#3f6074');
+        box(x + w - T * 2, y + T + 4, T * 0.8, T * 0.8, h.kiosk ? '#2ea043' : '#6b4a32');
+        return;
+      }
+      box(x, y, w, height, h.kiosk ? '#d6d0c2' : '#b9a98f');
+      box(x - 4, y - 4, w + 8, height * 0.55, h.kiosk ? '#c9502f' : roofs[i % roofs.length]);
+      if (h.kiosk) for (let sx = x - 4; sx < x + w; sx += 32) box(sx, y - 4, 16, height * 0.55, '#f2e9d8');
+      box(doorX + 2, y + height - 40, T - 4, 40, '#4a3325');
+      box(x + 10, y + height - 36, 24, 20, '#9fd3f0');
+      box(x + w - 34, y + height - 36, 24, 20, '#9fd3f0');
+    });
+  }
 
-    // Center dashed lane dividers
+  private drawRoadCurbsAndMarkings(ctx: CanvasRenderingContext2D, px: number, py: number): void {
+    const T = TILE_SIZE;
+    const avenues = AVENUE_ROWS;
+    const streets = STREET_COLS;
+    const onPark = (y: number) => y + 1 > 51 * T && y < 58 * T;
+    this.drawHouses(ctx, px, py);
+    const onStreet = (x: number) => streets.some((s) => x + 1 > s * T && x < (s + 3) * T);
+    const onAvenue = (y: number) => avenues.some((a) => y + 1 > a * T && y < (a + 3) * T);
+
+    // Bordürlər (kəsişmələrdə kəsilir)
+    ctx.fillStyle = '#737d8a';
+    for (let x = 0; x < WORLD_WIDTH; x += T) {
+      if (onStreet(x)) continue;
+      for (const a of avenues) {
+        ctx.fillRect(x, a * T - 2, T, 2.5);
+        ctx.fillRect(x, (a + 3) * T - 0.5, T, 2.5);
+      }
+    }
+    // Cənub parkından yuxarıda qalan hissə
+    for (let y = 0; y < WORLD_HEIGHT; y += T) {
+      if (onAvenue(y) || onPark(y)) continue;
+      for (const s of streets) {
+        ctx.fillRect(s * T - 2, y, 2.5, T);
+        ctx.fillRect((s + 3) * T - 0.5, y, 2.5, T);
+      }
+    }
+
+    // Orta qırıq xətlər
     ctx.fillStyle = '#cfa846';
     for (let x = 18; x < WORLD_WIDTH; x += 48) {
-      ctx.fillRect(x, 13.5 * TILE_SIZE - 1.2, 24, 2.4);
-      ctx.fillRect(x, 26.5 * TILE_SIZE - 1.2, 24, 2.4);
-      ctx.fillRect(x, 39.5 * TILE_SIZE - 1.2, 24, 2.4);
+      if (onStreet(x) || onStreet(x + 23)) continue;
+      for (const a of avenues) ctx.fillRect(x, (a + 1.5) * T - 1.2, 24, 2.4);
     }
     for (let y = 16; y < WORLD_HEIGHT; y += 48) {
-      ctx.fillRect(44.5 * TILE_SIZE - 1.2, y, 2.4, 24);
+      if (onAvenue(y) || onAvenue(y + 23) || onPark(y)) continue;
+      for (const s of streets) ctx.fillRect((s + 1.5) * T - 1.2, y, 2.4, 24);
     }
   }
 
@@ -941,6 +995,7 @@ export class WorldRenderer {
           playerSkin.badgeKind,
           selfStyleVariant
         );
+        if (state.driving) this.drawScooter(ctx, state.player.x, state.player.y, state.player.dir);
         const isFounderSelf =
           playerSkin.id === 'founder_skin' ||
           state.player.name.trim().toLowerCase() === 'fazil';
@@ -1504,7 +1559,8 @@ export class WorldRenderer {
     if (state.gameMinutes > 1080) {
       darkness = Math.min(0.54, ((state.gameMinutes - 1080) / 180) * 0.54);
     } else if (state.gameMinutes < 540) {
-      darkness = ((540 - state.gameMinutes) / 60) * 0.18;
+      // Real saatla gecə 00:00–09:00 də görünür: səhərə doğru açılır, amma qapqara olmur
+      darkness = state.gameMinutes < 360 ? 0.5 : ((540 - state.gameMinutes) / 180) * 0.5;
     }
     if (darkness <= 0.02) return;
 
@@ -1606,10 +1662,12 @@ export class WorldRenderer {
     const sy = cssH / WORLD_HEIGHT;
 
     ctx.fillStyle = '#252b34';
-    ctx.fillRect(0, 12 * TILE_SIZE * sy, cssW, 3 * TILE_SIZE * sy);
-    ctx.fillRect(0, 25 * TILE_SIZE * sy, cssW, 3 * TILE_SIZE * sy);
-    ctx.fillRect(0, 38 * TILE_SIZE * sy, cssW, 3 * TILE_SIZE * sy);
-    ctx.fillRect(43 * TILE_SIZE * sx, 0, 3 * TILE_SIZE * sx, cssH);
+    for (const a of AVENUE_ROWS) ctx.fillRect(0, a * TILE_SIZE * sy, cssW, 3 * TILE_SIZE * sy);
+    for (const c of STREET_COLS) ctx.fillRect(c * TILE_SIZE * sx, 0, 3 * TILE_SIZE * sx, cssH);
+    ctx.fillStyle = '#6b5446';
+    for (const h of HOUSES) {
+      ctx.fillRect(h.x * TILE_SIZE * sx, h.y * TILE_SIZE * sy, h.w * TILE_SIZE * sx, h.h * TILE_SIZE * sy);
+    }
 
     for (const plot of state.plots) {
       ctx.fillStyle = plot.isPlayerOwned ? '#d9822b' : plot.ownerId ? '#2ea043' : '#475569';
@@ -1656,6 +1714,28 @@ export class WorldRenderer {
 
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(state.player.x * sx - 2.5, state.player.y * sy - 2.5, 5, 5);
+    ctx.restore();
+  }
+
+  private drawScooter(ctx: CanvasRenderingContext2D, x: number, y: number, dir: string): void {
+    ctx.save();
+    ctx.translate(x, y + 14);
+    if (dir === 'left') ctx.scale(-1, 1);
+    const box = (bx: number, by: number, w: number, h: number, color: string) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(bx, by, w, h);
+    };
+    if (dir === 'up' || dir === 'down') {
+      box(-3, -2, 6, 12, '#14171c');
+      box(-7, 0, 14, 4, '#2dd4bf');
+      box(-11, -20, 22, 3, '#e5e7eb');
+    } else {
+      box(-16, 2, 8, 8, '#14171c');
+      box(10, 2, 8, 8, '#14171c');
+      box(-13, 0, 27, 4, '#2dd4bf');
+      box(13, -20, 3, 22, '#2dd4bf');
+      box(9, -22, 10, 3, '#e5e7eb');
+    }
     ctx.restore();
   }
 }

@@ -232,8 +232,8 @@ export function renderErpModal(
         const quickSellPrice = Math.max(
           15,
           item.fault === 'NONE'
-            ? Math.round(sp.basePrice * mult * 0.85)
-            : Math.round(recPrice * 0.78)
+            ? Math.round(sp.basePrice * mult * 0.7)
+            : Math.round(recPrice * 0.65)
         );
         const onShelf = Boolean(item.shelfPrice);
         const shelfPlot = onShelf ? playerPlots.find((p) => p.plotId === item.branchPlotId) : undefined;

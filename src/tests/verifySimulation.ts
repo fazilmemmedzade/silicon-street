@@ -129,15 +129,15 @@ assert.equal(pc.stabilityRisk, 0, 'Sağlam sistemin riski 0 olmalıdır');
 console.log(`[OK] Sağlam PC yığıldı: ${pc.benchmarkScore} xal, ${pc.estFps1080p} FPS, ${pc.totalWatts}W`);
 
 // 5. Plots, Auction & Bargaining leverage
-assert.equal(MAP_COLS, 77, 'Xəritə eni 77 olmalıdır');
-assert.equal(MAP_ROWS, 58, 'Xəritə hündürlüyü 58 olmalıdır');
+assert.equal(MAP_COLS, 150, 'Xəritə eni 150 olmalıdır');
+assert.equal(MAP_ROWS, 130, 'Xəritə hündürlüyü 130 olmalıdır');
 const plots = createInitialPlots('p1', 'Fazil');
-assert.equal(plots.length, TOTAL_PLOTS_COUNT, '32 obyekt olmalıdır');
-assert.equal(TOTAL_PLOTS_COUNT, 32, 'TOTAL_PLOTS_COUNT 32 olmalıdır');
+assert.equal(plots.length, TOTAL_PLOTS_COUNT, '40 obyekt olmalıdır');
+assert.equal(TOTAL_PLOTS_COUNT, 40, 'TOTAL_PLOTS_COUNT 40 olmalıdır');
 assert.equal(MAX_BRANCHES_PER_ACCOUNT, 5, 'Bir hesabla max 5 filial olmalıdır');
 assert.equal(plots.filter((p) => p.isPlayerOwned).length, 1);
 assert.equal(plots.filter((p) => p.isRivalBot).length, 0, 'Bütün bot dükanları bağlı olmalıdır');
-assert.equal(plots.filter((p) => !p.ownerId).length, 31, 'Starterdən başqa bütün obyektlər satılıq/boş olmalıdır');
+assert.equal(plots.filter((p) => !p.ownerId).length, 39, 'Starterdən başqa bütün obyektlər satılıq/boş olmalıdır');
 
 const rectsOverlap = (
   a: { x: number; y: number; w: number; h: number },
@@ -222,7 +222,7 @@ console.log('[OK] Məhəllə obyektləri, hərrac və bazarlıq mexanikası təs
 const repairCust = spawnCustomerForPlot(plots[0], defaultMarketMultipliers(), 'REPAIR_JOB', 10);
 assert.equal(repairCust.intent, 'REPAIR_JOB');
 assert.equal(repairCust.offeredItem?.fault, 'CORRUPT_BIOS', 'Pulsuz təmir üçün CORRUPT_BIOS gəlməlidir');
-assert.ok((repairCust.repairReward ?? 0) >= 120);
+assert.ok((repairCust.repairReward ?? 0) >= 80);
 const freeBiosFix = applyRepair(repairCust.offeredItem!, 'FLASH_BIOS', { thermalPaste: 0, capacitors: 0, mosfets: 0 });
 assert.equal(freeBiosFix.ok, true, 'Sıfır ləvazimat və sıfır pulla BIOS təmiri işləməlidir');
 console.log(`[OK] Pul bitdikdə çıxış mexanikası (pulsuz BIOS təmiri -> +${repairCust.repairReward} ₼) təsdiqləndi`);
