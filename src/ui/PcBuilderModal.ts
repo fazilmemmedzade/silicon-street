@@ -120,7 +120,9 @@ function renderVisualPcRigHtml(
       ? `<span class="tag bad">Uyğunsuzluq</span>`
       : poweredOn
         ? `<span class="tag ok">Hazırdır</span>`
-        : `<span class="tag warn">Yığılır</span>`;
+        : installedCount === 0
+          ? `<span class="tag">Boş</span>`
+          : `<span class="tag warn">Yığılır</span>`;
 
   const dotsHtml = SLOTS.map(([cat]) => {
     const cls = errorSlots.has(cat) ? 'err' : activeParts[cat] ? 'filled' : '';
@@ -281,9 +283,9 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
       ? `<button data-repair-slot-uid="${brokenUid}" title="Xarab detalı test stendində təmir et" style="padding:4px 7px;font-size:11px;white-space:nowrap;flex-shrink:0;border-color:var(--accent-copper);color:var(--accent-copper);">Təmir</button>`
       : '';
     const rightBtn = invCandidate
-      ? `<button data-pick-inv-slot="${cat}" title="Anbardan uyğun detalı seç: ${getSpec(invCandidate.specId).name}" style="padding:4px 8px;font-size:11px;white-space:nowrap;flex-shrink:0;border-color:var(--accent-green);color:var(--accent-green);">Seç</button>`
+      ? `<button data-pick-inv-slot="${cat}" title="Anbardan uyğun detalı tax: ${getSpec(invCandidate.specId).name}" style="padding:4px 8px;font-size:11px;white-space:nowrap;flex-shrink:0;border-color:var(--accent-green);color:var(--accent-green);">Tax</button>`
       : sug
-        ? `${repairBtn}<button data-quick-buy-slot="${cat}" ${player.cash < sug.price ? 'disabled' : ''} title="${sug.spec.name} al" style="padding:4px 7px;font-size:11px;white-space:nowrap;flex-shrink:0;">+ Al · ${sug.price.toLocaleString('en-US')} ₼</button>`
+        ? `${repairBtn}<button data-quick-buy-slot="${cat}" ${player.cash < sug.price ? 'disabled' : ''} title="${player.cash < sug.price ? `Kassada ${(sug.price - player.cash).toLocaleString('en-US')} ₼ çatmır` : `${sug.spec.name} al`}" style="padding:4px 7px;font-size:11px;white-space:nowrap;flex-shrink:0;">+ Al · ${sug.price.toLocaleString('en-US')} ₼</button>`
         : repairBtn;
 
     return `
@@ -305,6 +307,12 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
     `;
   }).join('');
 
+  const fillFromInvCount = SLOTS.filter(([cat]) => !activeParts[cat] && Boolean(plan.fromInventory[cat])).length;
+  const fillFromInvBtnHtml =
+    fillFromInvCount > 0
+      ? `<button class="btn-success" id="btn-fill-compatible-pc" style="padding:3px 9px;font-size:11px;" title="Anbardakı bir-birinə uyğun detalları avtomatik taxır">Uyğunları Tax (${fillFromInvCount})</button>`
+      : '';
+
   container.innerHTML = `
     ${
       orderCustomer?.pcRequirement
@@ -323,7 +331,8 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
       <div class="box">
         <div class="box-title" style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
           <span>Hissələr</span>
-          <div style="display:flex;gap:5px;">
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
+            ${fillFromInvBtnHtml}
             <button id="btn-clear-pc-parts" style="padding:3px 8px;font-size:11px;">Təmizlə</button>
             <button class="btn-success" id="btn-auto-build-pc" ${autoBtnDisabled ? 'disabled' : ''} title="${orderPlan ? 'Müştəri sifarişinə uyğun ən sərfəli etibarlı sistemi yığıb təhvil verir' : 'Əlində olan fləqman detalları istifadə edir, çatışmayanları pulla alıb ən güclü PC-ni yaradır'}" style="padding:3px 9px;font-size:11px;">${autoBtnLabel}</button>
           </div>
@@ -370,12 +379,18 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
           }
           ${(() => {
             const hasAnyPart = Object.values(activeParts).some(Boolean);
-            const estParts = hasAnyPart ? activeParts : plan.fromInventory;
-            const estHas = Object.values(estParts).some(Boolean);
-            if (!estHas) return '';
-            const estRep = validatePcBuild(estParts);
+            if (!hasAnyPart) {
+              return `<div style="padding:7px 9px;background:var(--bg-panel);border:1px solid var(--border-subtle);border-radius:12px;font-size:11.5px;color:#9aa7b6;margin-top:6px;">
+                ${
+                  fillFromInvCount > 0
+                    ? `Anbarda bir-birinə uyğun <strong style="color:var(--accent-green);">${fillFromInvCount} detal</strong> hazırdır. Yuxarıdakı <strong>Uyğunları Tax</strong> düyməsinə bas.`
+                    : 'Sol tərəfdən detal seçərək yığıma başla.'
+                }
+              </div>`;
+            }
+            const estRep = validatePcBuild(activeParts);
             const { partsMarketValue, salePrice } = estimateAssembledPcSalePrice(
-              estParts,
+              activeParts,
               estRep.benchmarkScore,
               ctx.marketMultipliers
             );
@@ -386,13 +401,18 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
           })()}
           ${
             missingList.length > 0
-              ? `<div style="padding:7px 8px;background:var(--bg-panel);border:1px solid var(--accent-green);border-radius:12px;display:flex;flex-direction:column;gap:6px;margin-top:8px;">
+              ? `<div style="padding:7px 8px;background:var(--bg-panel);border:1px solid ${player.cash < missingTotal ? 'rgba(251,191,36,0.45)' : 'var(--accent-green)'};border-radius:12px;display:flex;flex-direction:column;gap:6px;margin-top:8px;">
                   <div style="font-size:11px;color:#cbd5e1;line-height:1.35;">
                     <strong>Çatışmayan ${missingList.length} detal:</strong> ${missingList.map((m) => m.spec.name).join(', ')}
                   </div>
                   <button class="btn-success" id="btn-buy-all-missing" ${player.cash < missingTotal ? 'disabled' : ''} style="padding:6px 10px;font-size:12px;">
                     Çatışmayan Detalları Al (${missingList.length} ədəd · ${missingTotal.toLocaleString('en-US')} ₼)
                   </button>
+                  ${
+                    player.cash < missingTotal
+                      ? `<div style="font-size:11px;color:#fbbf24;">Kassada <strong class="mono">${(missingTotal - player.cash).toLocaleString('en-US')} ₼</strong> çatmır. Tək-tək ala və ya Topdan Anbardan ucuz detal gətirə bilərsən.</div>`
+                      : ''
+                  }
                 </div>`
               : ''
           }
@@ -440,6 +460,16 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
       soundEngine.click();
       ctx.onRefresh();
     });
+  });
+
+  container.querySelector('#btn-fill-compatible-pc')?.addEventListener('click', () => {
+    for (const [cat] of SLOTS) {
+      if (!activeParts[cat] && plan.fromInventory[cat]) {
+        activeParts[cat] = plan.fromInventory[cat];
+      }
+    }
+    soundEngine.click();
+    ctx.onRefresh();
   });
 
   container.querySelector('#btn-clear-pc-parts')?.addEventListener('click', () => {

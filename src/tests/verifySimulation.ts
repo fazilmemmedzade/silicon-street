@@ -19,7 +19,7 @@ import {
   probeRail,
   runStressTest,
 } from '../systems/DiagnosticsSystem';
-import { buildAssembledPC, planOrderBuild, validatePcBuild } from '../systems/PcBuilderSystem';
+import { buildAssembledPC, planOrderBuild, resolveBuildWithInventory, validatePcBuild } from '../systems/PcBuilderSystem';
 import {
   computeSharedWorldTime,
   defaultMarketMultipliers,
@@ -432,12 +432,17 @@ console.log(`[OK] Pul bitdikdə çıxış mexanikası (${rescueFault} -> +${repa
   console.log('[OK] 18+ söz filtri (AZ/TR/RU/EN + HTML + ad sansürü + yanlış pozitiv yoxlaması) təsdiqləndi');
 }
 
-// 11. Release version & v5.1.0 metadata (no gift + v5.0.1..v3.0.0 preserved in history)
+// 11. Release version & v5.1.1 metadata (no gift + v5.1.0..v3.0.0 preserved in history)
 {
-  assert.equal(GAME_VERSION, '5.1.0', 'Versiya 5.1.0 olmalıdır');
+  assert.equal(GAME_VERSION, '5.1.1', 'Versiya 5.1.1 olmalıdır');
   assert.equal(GAME_VERSION.startsWith('1.'), false, 'Versiya 1.x olmamalıdır');
-  assert.equal(LATEST_RELEASE.giftQty, 0, 'v5.1.0 hədiyyəsiz olmalıdır');
-  assert.equal(LATEST_RELEASE.gifts, undefined, 'v5.1.0 hədiyyə siyahısı olmamalıdır');
+  assert.equal(LATEST_RELEASE.giftQty, 0, 'v5.1.1 hədiyyəsiz olmalıdır');
+  assert.equal(LATEST_RELEASE.gifts, undefined, 'v5.1.1 hədiyyə siyahısı olmamalıdır');
+  assert.equal(
+    RELEASE_HISTORY.some((r) => r.version === '5.1.0'),
+    true,
+    'RELEASE_HISTORY içində köhnə v5.1.0 notları qorunmalıdır'
+  );
   assert.equal(
     RELEASE_HISTORY.some((r) => r.version === '5.0.1'),
     true,
@@ -464,7 +469,7 @@ console.log(`[OK] Pul bitdikdə çıxış mexanikası (${rescueFault} -> +${repa
     'RELEASE_HISTORY içində köhnə v3.0.0 notları qorunmalıdır'
   );
   assert.ok(LATEST_RELEASE.highlights.length >= 4);
-  console.log(`[OK] Buraxılış versiyası v${GAME_VERSION} (hədiyyəsiz + v5.0.1..v3.0.0 tarixçəsi) təsdiqləndi`);
+  console.log(`[OK] Buraxılış versiyası v${GAME_VERSION} (hədiyyəsiz + v5.1.0..v3.0.0 tarixçəsi) təsdiqləndi`);
 }
 
 // 12. 3-floor shop progression, strict branch gate & floor-gated staff scaling
@@ -582,6 +587,50 @@ console.log(`[OK] Pul bitdikdə çıxış mexanikası (${rescueFault} -> +${repa
   assert.equal(getPartTierInfo(getSpec('gpu-gtx-1050ti')).level, 1);
   assert.equal(getPartTierInfo(getSpec('gpu-rtx-5090')).level, 5);
   assert.ok(getPartTierInfo(getSpec('ram-16-d4-3200')).stars.includes('★'));
+  // Legacy save safety: SSD with invalid CORRUPT_BIOS auto-normalizes to CORRUPT_FIRMWARE and can be repaired
+  const badSsd: HardwareItem = {
+    uid: 'test-ssd-bios-fix',
+    specId: 'st-nvme-4tb-gen5',
+    condition: 25,
+    isUsed: true,
+    isTested: false,
+    dieInspected: false,
+    railsProbed: false,
+    stressTested: false,
+    fault: 'CORRUPT_BIOS',
+    undocumented: true,
+    costBasis: 100,
+  };
+  ensureDiagnosticState(badSsd);
+  assert.equal(badSsd.fault, 'CORRUPT_FIRMWARE', 'SSD-dəki CORRUPT_BIOS avtomatik CORRUPT_FIRMWARE olmalıdır');
+  const fwFix = applyRepair(badSsd, 'FLASH_FIRMWARE', { thermalPaste: 0, capacitors: 0, mosfets: 0 });
+  assert.equal(fwFix.ok, true, 'Düzəldilmiş SSD Firmware Yaz ilə təmir olunmalıdır');
+  assert.equal(badSsd.fault, 'NONE');
+
+  // Beginner PC Builder safety: free RTX 5090 in inventory should NOT break a complete starter build
+  const starterInv: HardwareItem[] = [
+    generateNewWholesaleItem('cpu-r5-5600', 225),
+    generateNewWholesaleItem('mb-b550-tomahawk', 235),
+    generateNewWholesaleItem('ram-16-d4-3200', 62),
+    generateNewWholesaleItem('gpu-rx-6600', 312),
+    generateNewWholesaleItem('st-nvme-1tb', 135),
+    generateNewWholesaleItem('psu-550-bronze', 85),
+    generateNewWholesaleItem('cc-air-atx', 148),
+    generateNewWholesaleItem('gpu-rtx-5090', 8500),
+  ];
+  const emptyActive: PcPartsMap = {
+    CPU: null,
+    MOTHERBOARD: null,
+    RAM: null,
+    GPU: null,
+    STORAGE: null,
+    PSU: null,
+    CASE_COOLER: null,
+  };
+  const resolved = resolveBuildWithInventory(emptyActive, starterInv, defaultMarketMultipliers());
+  assert.equal(resolved.missingToBuy.length, 0, 'Tam uyğun başlanğıc dəst varkən əlavə alış tələb olunmamalıdır');
+  assert.equal(resolved.fromInventory.GPU?.specId, 'gpu-rx-6600', 'Başlanğıc korpus/bloka uyğun GPU seçilməlidir');
+
   console.log('[OK] Detala özəl nasazlıq/təmir, başlanğıc çətinlik və güc səviyyələri təsdiqləndi');
 }
 

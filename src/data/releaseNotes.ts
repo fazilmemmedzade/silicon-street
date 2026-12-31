@@ -1,4 +1,4 @@
-export const GAME_VERSION = '5.1.0';
+export const GAME_VERSION = '5.1.1';
 
 export interface ReleaseGiftItem {
   specId: string;
@@ -102,8 +102,8 @@ export const RELEASE_5_0_1: ReleaseNoteConfig = {
   ],
 };
 
-export const LATEST_RELEASE: ReleaseNoteConfig = {
-  version: GAME_VERSION,
+export const RELEASE_5_1_0: ReleaseNoteConfig = {
+  version: '5.1.0',
   title: 'Canlı Məhəllə, Real Səslər, Polis Patrul və Mobil Saat',
   giftSpecId: null,
   giftQty: 0,
@@ -118,8 +118,24 @@ export const LATEST_RELEASE: ReleaseNoteConfig = {
   ],
 };
 
+export const LATEST_RELEASE: ReleaseNoteConfig = {
+  version: GAME_VERSION,
+  title: 'SSD Firmware və PC Yığma Düzəlişləri',
+  giftSpecId: null,
+  giftQty: 0,
+  giftLabel: '',
+  contributors: ['fazilmemmedzade'],
+  highlights: [
+    'SSD/disk nasazlıqları düzəldildi: Gecə Hurdası artıq diskə BIOS xətası vermir, əldəki köhnə detallar avtomatik Kontroller Firmware xətasına çevrilib pulsuz Firmware Yaz ilə təmir olunur',
+    'PC Yığma masasında hədiyyə RTX 5090 artıq özbaşına seçilib başlanğıc korpus və bloku sıradan çıxarmır; sistem əvvəlcə anbardakı tam uyğun dəsti təklif edir',
+    'Çatışmayan detallar üçün ən bahalı fləqman əvəzinə uyğun və sərfəli variantlar göstərilir; pul çatmayanda nə qədər çatmadığı aydın yazılır',
+    'PC Yığma masası sadələşdirildi: Uyğunları Tax düyməsi, Tax/Seç aydınlığı və boş masada (0/7) yanlış maya göstərişinin ləğvi',
+  ],
+};
+
 export const RELEASE_HISTORY: readonly ReleaseNoteConfig[] = [
   LATEST_RELEASE,
+  RELEASE_5_1_0,
   RELEASE_5_0_1,
   RELEASE_5_0_0,
   RELEASE_4_1_0,

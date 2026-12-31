@@ -34,7 +34,7 @@ import {
   nextUid,
   rollDailyNews,
 } from '../systems/EconomySystem';
-import { createMultimeterReadings, estimateItemMarketValue } from '../systems/DiagnosticsSystem';
+import { CATEGORY_FAULTS, createMultimeterReadings, estimateItemMarketValue } from '../systems/DiagnosticsSystem';
 import { censorProfanity } from '../systems/ProfanityFilter';
 import {
   buildAssembledPC,
@@ -888,7 +888,8 @@ export class GameEngine {
           forceUndocumented: true,
           tier: 'FLAGSHIP',
         });
-        it.fault = heavyFaults[idx % heavyFaults.length];
+        const catPool = CATEGORY_FAULTS[getSpec(it.specId).category];
+        it.fault = catPool[idx % catPool.length];
         it.condition = 20 + Math.floor(Math.random() * 20);
         it.undocumented = true;
         return it;

@@ -476,18 +476,23 @@ export function suggestMissingParts(
   ): HardwareSpec => {
     const filtered = list.filter(predicate);
     const pool = filtered.length > 0 ? filtered : list;
+    // Always prefer the cheapest compatible & reliable option that meets the tier floor
+    // so beginners are never pushed into expensive 1600W/Water Loop combos unexpectedly.
     if (isFlagship) {
-      return [...pool].sort((a, b) => b.perfScore - a.perfScore)[0];
+      return (
+        pool.find((s) => s.perfScore >= fallbackMinPerf) ??
+        [...pool].sort((a, b) => a.basePrice - b.basePrice)[0]
+      );
     }
     if (isHigh) {
       return (
-        pool.find((s) => s.perfScore >= 90) ??
-        [...pool].sort((a, b) => b.perfScore - a.perfScore)[0]
+        pool.find((s) => s.perfScore >= Math.max(fallbackMinPerf, 80)) ??
+        [...pool].sort((a, b) => a.basePrice - b.basePrice)[0]
       );
     }
     return (
       pool.find((s) => s.perfScore >= fallbackMinPerf) ??
-      pool[pool.length - 1]
+      pool[0]
     );
   };
 
@@ -566,20 +571,18 @@ export function suggestMissingParts(
     picked.STORAGE = effStorage;
   }
 
-  // 6) Case + Cooler
+  // 6) Case + Cooler (always pick cheapest compatible case/cooler that fits & cools)
   if (!effCc) {
     const ccs = byPriceAsc('CASE_COOLER');
     const fitPred = (s: HardwareSpec) =>
       (!effMb || effMb.formFactor !== 'ATX' || s.formFactor === 'ATX') &&
       (s.maxGpuLengthMm ?? 999) >= (effGpu?.gpuLengthMm ?? 0) &&
       (s.coolingTdp ?? 0) >= (effCpu?.tdpWatts ?? 65);
-    effCc = ccs.some(fitPred)
-      ? pickByTier(ccs, fitPred)
-      : [...ccs].sort((a, b) => b.perfScore - a.perfScore)[0];
+    effCc = ccs.find(fitPred) ?? [...ccs].sort((a, b) => (b.maxGpuLengthMm ?? 0) - (a.maxGpuLengthMm ?? 0))[0];
     picked.CASE_COOLER = effCc;
   }
 
-  // 7) PSU
+  // 7) PSU (always pick cheapest non-NONAME PSU with safe wattage headroom)
   if (!activeParts.PSU) {
     const psus = byPriceAsc('PSU');
     const totalWatts =
@@ -593,9 +596,7 @@ export function suggestMissingParts(
     const recW = Math.ceil((totalWatts * 1.32) / 50) * 50;
     const goodPred = (s: HardwareSpec) =>
       s.psuQuality !== 'NONAME' && (s.psuWatts ?? 0) >= recW;
-    picked.PSU = psus.some(goodPred)
-      ? pickByTier(psus, goodPred)
-      : [...psus].sort((a, b) => (b.psuWatts ?? 0) - (a.psuWatts ?? 0))[0];
+    picked.PSU = psus.find(goodPred) ?? [...psus].sort((a, b) => (b.psuWatts ?? 0) - (a.psuWatts ?? 0))[0];
   }
 
   const order: PartCategory[] = [
@@ -989,16 +990,35 @@ export function resolveBuildWithInventory(
 
   const fromInventory: PcPartsMap = { ...activeParts };
   const allMbs = getSpecsByCategory('MOTHERBOARD');
+  const userLockedAny = cats.some((c) => Boolean(activeParts[c]));
 
-  // 1) GPU priority: pick strongest GPU in inventory (ignore cheap office cases unless user locked one)
-  if (!fromInventory.GPU && byCat.GPU.length > 0) {
-    if (activeParts.CASE_COOLER) {
-      const lockedMax = getSpec(activeParts.CASE_COOLER.specId).maxGpuLengthMm ?? 999;
-      fromInventory.GPU =
-        byCat.GPU.find((g) => (getSpec(g.specId).gpuLengthMm ?? 0) <= lockedMax) ?? null;
-    } else {
-      fromInventory.GPU = byCat.GPU[0];
+  // When the user has not manually locked any part, prefer a complete compatible build from
+  // inventory first so free gift GPUs (like RTX 5090) don't break starter PSU/case/CPU sets.
+  if (!userLockedAny) {
+    const completeCompat = findBestCompatibleBuild(inventory, req);
+    if (completeCompat.parts) {
+      return {
+        fromInventory: completeCompat.parts,
+        missingToBuy: [],
+        skipReasons: {},
+        brokenUidByCat: {},
+      };
     }
+  }
+
+  // 1) GPU priority: respect locked case/PSU first so we don't blindly force RTX 5090 into a starter build
+  if (!fromInventory.GPU && byCat.GPU.length > 0) {
+    const availCases = activeParts.CASE_COOLER ? [activeParts.CASE_COOLER] : byCat.CASE_COOLER;
+    const maxAllowedLen =
+      availCases.length > 0
+        ? Math.max(...availCases.map((c) => getSpec(c.specId).maxGpuLengthMm ?? 999))
+        : 999;
+    const fitInOwnedCase = byCat.GPU.find(
+      (g) => (getSpec(g.specId).gpuLengthMm ?? 0) <= maxAllowedLen
+    );
+    fromInventory.GPU = activeParts.CASE_COOLER
+      ? fitInOwnedCase ?? null
+      : fitInOwnedCase ?? byCat.GPU[0];
   }
 
   // 2) Platform (CPU, MOTHERBOARD, RAM) joint flagship-first selection

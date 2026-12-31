@@ -25,9 +25,36 @@ export function getFaultLabelAz(fault: FaultType, cat?: PartCategory): string {
   if (fault === 'CORRUPT_BIOS') {
     if (cat === 'CPU') return 'Mikrokod / BIOS xətası';
     if (cat === 'MOTHERBOARD') return 'Zədəli BIOS çipi';
+    if (cat === 'STORAGE') return 'Zədəli disk firmware-i';
+    if (cat === 'RAM') return 'Pozulmuş SPD / XMP profili';
     return 'Zədəli / mayninq BIOS';
   }
   return FAULT_LABELS_AZ[fault];
+}
+
+export function normalizeFaultForCategory(fault: FaultType, cat: PartCategory): FaultType {
+  if (fault === 'NONE' || fault === 'FAKE_SILICON_DIE') return fault;
+  const allowed = CATEGORY_FAULTS[cat];
+  if (allowed.includes(fault)) return fault;
+  if (cat === 'STORAGE') {
+    if (fault === 'CORRUPT_BIOS') return 'CORRUPT_FIRMWARE';
+    return 'BAD_SECTORS';
+  }
+  if (cat === 'RAM') {
+    if (fault === 'CORRUPT_BIOS') return 'CORRUPT_SPD';
+    return 'BAD_RAM_CELL';
+  }
+  if (cat === 'CPU') {
+    if (fault === 'BURNT_VRM' || fault === 'BLOWN_CAPACITOR') return 'BENT_PINS';
+    return allowed[0];
+  }
+  if (cat === 'PSU') {
+    return 'UNSTABLE_RAIL';
+  }
+  if (cat === 'CASE_COOLER') {
+    return 'DEAD_FAN';
+  }
+  return allowed[0];
 }
 
 export const CATEGORY_FAULTS: Record<PartCategory, FaultType[]> = {
@@ -340,6 +367,8 @@ export function createMultimeterReadings(item: HardwareItem): MultimeterReading[
 }
 
 export function ensureDiagnosticState(item: HardwareItem): void {
+  const cat = getSpec(item.specId).category;
+  item.fault = normalizeFaultForCategory(item.fault, cat);
   if (!item.unscrewedScrews || item.unscrewedScrews.length !== 4) {
     item.unscrewedScrews = [false, false, false, false];
   }
