@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/hero-banner.jpg" alt="Silikon Məhəlləsi — 2D online kompüter mağazası və məhəllə biznes simulyatoru" width="100%" />
+  <img src="docs/screenshots/06-park-minigames.png" alt="Silikon Məhəlləsi — oyunun içindən görüntü" width="100%" />
 </p>
 
 <h1 align="center">Silikon Məhəlləsi (Silicon Street)</h1>
@@ -99,13 +99,6 @@ npm run build
 ```
 
 Online rejimi lokalda açmaq üçün `.env.example` faylından `.env` yaradıb `VITE_SUPABASE_URL` və `VITE_SUPABASE_ANON_KEY` dəyərlərini əlavə et. Baza sxemi üçün `supabase/schema.sql` faylını işə sal.
-
-## Töhfəçilər
-
-* [@fazilmemmedzade](https://github.com/fazilmemmedzade) — Qurucu və əsas tərtibatçı
-* [@xv3gasx](https://github.com/xv3gasx) — İqtisadiyyat balansı, 3 mərtəbəli dükanlar, park və səs təkmilləşdirmələri
-* [@davudd43](https://github.com/davudd43) — İdarəetmə, BFS hərəkət və mobil optimizasiyalar
-* **@Buşra** — Mini Aquapark ideyası
 
 ## Hüquqi Qeyd / Legal & Trademark Disclaimer
 
