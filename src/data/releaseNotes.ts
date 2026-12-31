@@ -1,4 +1,4 @@
-export const GAME_VERSION = '5.0.1';
+export const GAME_VERSION = '5.1.0';
 
 export interface ReleaseGiftItem {
   specId: string;
@@ -87,8 +87,8 @@ export const RELEASE_5_0_0: ReleaseNoteConfig = {
   ],
 };
 
-export const LATEST_RELEASE: ReleaseNoteConfig = {
-  version: GAME_VERSION,
+export const RELEASE_5_0_1: ReleaseNoteConfig = {
+  version: '5.0.1',
   title: 'Performans, Mobil Menyu İkonları və Bildiriş Düzəlişi',
   giftSpecId: null,
   giftQty: 0,
@@ -102,8 +102,25 @@ export const LATEST_RELEASE: ReleaseNoteConfig = {
   ],
 };
 
+export const LATEST_RELEASE: ReleaseNoteConfig = {
+  version: GAME_VERSION,
+  title: 'Canlı Məhəllə, Real Səslər, Polis Patrul və Mobil Saat',
+  giftSpecId: null,
+  giftQty: 0,
+  giftLabel: '',
+  contributors: ['fazilmemmedzade', 'xv3gasx'],
+  highlights: [
+    'Canlı GPS marşrut xətti, məhəllə trafiki, yeni ağac/skameykalar (3 → 9) və təhlükəsizlik detektoru (1,400 ₼, oğurluq riskini azaldır)',
+    'Real səs effektləri: avtomobil keçidi (4 fərqli qazlanma səsi), siqnal və real polis sireni; daimi külək və təkrarlanan küy səsləri silindi',
+    'Yenilənmiş 24/7 polis patrulu: 4-cü polis (Polis · Rəşad), divarda ilişmə düzəlişi, aktiv təqib və real yayınmadan sonra bütün polislərə ortaq 50 saniyə fasilə',
+    'Telefon ekranlarında yuxarı paneldə saat göstəricisi yenidən görünən edildi (360px ekranlarda da tək sətirdə sığır)',
+    'Bu güncəlləmədəki məhəllə, GPS və polis/təhlükəsizlik töhfələrinə görə vegax-a (@xv3gasx) təşəkkürlər!',
+  ],
+};
+
 export const RELEASE_HISTORY: readonly ReleaseNoteConfig[] = [
   LATEST_RELEASE,
+  RELEASE_5_0_1,
   RELEASE_5_0_0,
   RELEASE_4_1_0,
   RELEASE_4_0_0,

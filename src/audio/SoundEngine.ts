@@ -3,10 +3,10 @@
 class SoundEngineImpl {
   private ctx: AudioContext | null = null;
   private muted = false;
-  private ambientGain: GainNode | null = null;
-  private ambientFilter: BiquadFilterNode | null = null;
-  private ambientStarted = false;
-  private lastAmbientTarget = { freq: 540, vol: 0.034 };
+  private sampleBuffers = new Map<string, AudioBuffer>();
+  private sampleLoading = new Set<string>();
+  private activeSirenSource: AudioBufferSourceNode | null = null;
+  private lastCarPassKey = '';
 
   private ensureContext(): AudioContext | null {
     if (this.muted || typeof window === 'undefined') return null;
@@ -22,81 +22,27 @@ class SoundEngineImpl {
   }
 
   public unlock(): void {
-    this.ensureContext();
+    const ctx = this.ensureContext();
+    if (ctx) {
+      this.preloadSamples(ctx);
+    }
   }
 
   public setMuted(m: boolean): void {
     this.muted = m;
-    if (m && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
-    if (this.ambientGain && this.ctx) {
-      this.ambientGain.gain.setTargetAtTime(
-        m ? 0.0001 : this.lastAmbientTarget.vol,
-        this.ctx.currentTime,
-        0.15
-      );
-      if (!m && this.ambientFilter) {
-        this.ambientFilter.frequency.setTargetAtTime(
-          this.lastAmbientTarget.freq,
-          this.ctx.currentTime,
-          0.15
-        );
+    if (m) {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+      if (this.activeSirenSource) {
+        try {
+          this.activeSirenSource.stop();
+        } catch {
+          // ignore
+        }
+        this.activeSirenSource = null;
       }
     }
-  }
-
-  private startAmbientLoop(ctx: AudioContext): void {
-    if (this.ambientStarted) return;
-    this.ambientStarted = true;
-    const len = ctx.sampleRate * 3;
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const data = buf.getChannelData(0);
-    let last = 0;
-    for (let i = 0; i < len; i++) {
-      const white = Math.random() * 2 - 1;
-      last = (last + 0.03 * white) / 1.03;
-      data[i] = last * 1.8;
-    }
-    // Crossfade end into start to eliminate looping clicks
-    const fadeLen = Math.min(Math.floor(ctx.sampleRate * 0.08), Math.floor(len / 4));
-    for (let i = 0; i < fadeLen; i++) {
-      const t = i / fadeLen;
-      data[i] = data[i] * t + data[len - fadeLen + i] * (1 - t);
-    }
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    src.loop = true;
-
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = this.lastAmbientTarget.freq;
-
-    const gain = ctx.createGain();
-    gain.gain.value = this.muted ? 0.0001 : this.lastAmbientTarget.vol;
-
-    src.connect(filter);
-    filter.connect(gain);
-    gain.connect(ctx.destination);
-    src.start();
-
-    this.ambientFilter = filter;
-    this.ambientGain = gain;
-  }
-
-  public updateAmbient(isNight: boolean, isRaining: boolean): void {
-    const targetFreq = isRaining ? 1450 : isNight ? 340 : 540;
-    const targetVol = isRaining ? 0.055 : isNight ? 0.025 : 0.034;
-    this.lastAmbientTarget = { freq: targetFreq, vol: targetVol };
-    if (this.muted) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    if (!this.ambientStarted) {
-      this.startAmbientLoop(ctx);
-    }
-    if (!this.ambientFilter || !this.ambientGain) return;
-    this.ambientFilter.frequency.setTargetAtTime(targetFreq, ctx.currentTime, 0.5);
-    this.ambientGain.gain.setTargetAtTime(targetVol, ctx.currentTime, 0.5);
   }
 
   public isMuted(): boolean {
@@ -214,6 +160,37 @@ class SoundEngineImpl {
   public policeSiren(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
+    const sample = this.sampleBuffers.get('siren');
+    if (sample) {
+      if (this.activeSirenSource) {
+        try {
+          this.activeSirenSource.stop();
+        } catch {
+          // ignore
+        }
+        this.activeSirenSource = null;
+      }
+      const now = ctx.currentTime;
+      const src = ctx.createBufferSource();
+      src.buffer = sample;
+      const gain = ctx.createGain();
+      const dur = sample.duration;
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.36, now + 0.08);
+      if (dur > 0.35) {
+        gain.gain.setValueAtTime(0.36, now + dur - 0.25);
+      }
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      src.connect(gain);
+      gain.connect(ctx.destination);
+      this.activeSirenSource = src;
+      src.onended = () => {
+        if (this.activeSirenSource === src) this.activeSirenSource = null;
+      };
+      src.start(now);
+      return;
+    }
+    this.preloadSamples(ctx);
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
     const osc2 = ctx.createOscillator();
@@ -411,40 +388,92 @@ class SoundEngineImpl {
     if (!ctx) return;
     const now = ctx.currentTime;
 
-    // Tire / brake-pad friction hiss + squeal
-    const len = Math.floor(ctx.sampleRate * 0.34);
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) {
-      data[i] = (Math.random() * 2 - 1) * (1 - i / len);
-    }
-    const noise = ctx.createBufferSource();
-    noise.buffer = buf;
-    const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.setValueAtTime(1950, now);
-    bp.frequency.exponentialRampToValueAtTime(1150, now + 0.32);
-    bp.Q.value = 4.5;
-    const nGain = ctx.createGain();
-    nGain.gain.setValueAtTime(0.085, now);
-    nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
-    noise.connect(bp);
-    bp.connect(nGain);
-    nGain.connect(ctx.destination);
-    noise.start(now);
-
-    // Low suspension stop thud
+    // Soft low suspension/brake thud (no harsh white-noise hiss)
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(125, now);
-    osc.frequency.exponentialRampToValueAtTime(48, now + 0.24);
-    gain.gain.setValueAtTime(0.08, now);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+    osc.frequency.setValueAtTime(118, now);
+    osc.frequency.exponentialRampToValueAtTime(44, now + 0.22);
+    gain.gain.setValueAtTime(0.06, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.28);
+    osc.stop(now + 0.26);
+  }
+
+  private loadSample(ctx: AudioContext, key: string, url: string): void {
+    if (this.sampleBuffers.has(key) || this.sampleLoading.has(key) || typeof fetch === 'undefined') return;
+    this.sampleLoading.add(key);
+    void fetch(url)
+      .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error('HTTP ' + res.status))))
+      .then((arr) => ctx.decodeAudioData(arr))
+      .then((buf) => {
+        this.sampleBuffers.set(key, buf);
+      })
+      .catch(() => {
+        this.sampleLoading.delete(key);
+      });
+  }
+
+  private preloadSamples(ctx: AudioContext): void {
+    this.loadSample(ctx, 'carPass1', './audio/car-pass-1.mp3');
+    this.loadSample(ctx, 'carPass2', './audio/car-pass-2.mp3');
+    this.loadSample(ctx, 'carPass3', './audio/car-pass-3.mp3');
+    this.loadSample(ctx, 'carPass4', './audio/car-pass-4.mp3');
+    this.loadSample(ctx, 'carHorn', './audio/car-horn.wav');
+    this.loadSample(ctx, 'siren', './audio/police-siren.mp3');
+  }
+
+  public carHorn(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const buf = this.sampleBuffers.get('carHorn');
+    if (!buf) {
+      this.preloadSamples(ctx);
+      return;
+    }
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.42, now);
+    src.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(now);
+  }
+
+  public carPassBy(intensity = 1): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const keys = ['carPass1', 'carPass2', 'carPass3', 'carPass4'].filter((k) =>
+      this.sampleBuffers.has(k)
+    );
+    if (keys.length === 0) {
+      this.preloadSamples(ctx);
+      return;
+    }
+    const pool = keys.length > 1 ? keys.filter((k) => k !== this.lastCarPassKey) : keys;
+    const chosenKey = pool[Math.floor(Math.random() * pool.length)];
+    this.lastCarPassKey = chosenKey;
+    const buf = this.sampleBuffers.get(chosenKey)!;
+    const now = ctx.currentTime;
+    const vol = Math.max(0.28, Math.min(1, intensity)) * 0.44;
+    const rate = 0.93 + Math.random() * 0.14;
+    const dur = buf.duration / rate;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = rate;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(vol, now + 0.14);
+    if (dur > 0.45) {
+      gain.gain.setValueAtTime(vol, now + dur - 0.28);
+    }
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    src.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(now);
   }
 
   public mumble(mood: 'friendly' | 'stern' | 'angry' | 'shady' | 'thief' = 'friendly'): void {

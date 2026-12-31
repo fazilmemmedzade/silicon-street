@@ -432,12 +432,17 @@ console.log(`[OK] Pul bitdikdə çıxış mexanikası (${rescueFault} -> +${repa
   console.log('[OK] 18+ söz filtri (AZ/TR/RU/EN + HTML + ad sansürü + yanlış pozitiv yoxlaması) təsdiqləndi');
 }
 
-// 11. Release version & v5.0.1 metadata (no gift + v5.0.0, v4.1.0, v4.0.0 & v3.0.0 preserved in history)
+// 11. Release version & v5.1.0 metadata (no gift + v5.0.1..v3.0.0 preserved in history)
 {
-  assert.equal(GAME_VERSION, '5.0.1', 'Versiya 5.0.1 olmalıdır');
+  assert.equal(GAME_VERSION, '5.1.0', 'Versiya 5.1.0 olmalıdır');
   assert.equal(GAME_VERSION.startsWith('1.'), false, 'Versiya 1.x olmamalıdır');
-  assert.equal(LATEST_RELEASE.giftQty, 0, 'v5.0.1 hədiyyəsiz olmalıdır');
-  assert.equal(LATEST_RELEASE.gifts, undefined, 'v5.0.1 hədiyyə siyahısı olmamalıdır');
+  assert.equal(LATEST_RELEASE.giftQty, 0, 'v5.1.0 hədiyyəsiz olmalıdır');
+  assert.equal(LATEST_RELEASE.gifts, undefined, 'v5.1.0 hədiyyə siyahısı olmamalıdır');
+  assert.equal(
+    RELEASE_HISTORY.some((r) => r.version === '5.0.1'),
+    true,
+    'RELEASE_HISTORY içində köhnə v5.0.1 notları qorunmalıdır'
+  );
   assert.equal(
     RELEASE_HISTORY.some((r) => r.version === '5.0.0'),
     true,
@@ -459,7 +464,7 @@ console.log(`[OK] Pul bitdikdə çıxış mexanikası (${rescueFault} -> +${repa
     'RELEASE_HISTORY içində köhnə v3.0.0 notları qorunmalıdır'
   );
   assert.ok(LATEST_RELEASE.highlights.length >= 4);
-  console.log(`[OK] Buraxılış versiyası v${GAME_VERSION} (hədiyyəsiz + v5.0.0..v3.0.0 tarixçəsi) təsdiqləndi`);
+  console.log(`[OK] Buraxılış versiyası v${GAME_VERSION} (hədiyyəsiz + v5.0.1..v3.0.0 tarixçəsi) təsdiqləndi`);
 }
 
 // 12. 3-floor shop progression, strict branch gate & floor-gated staff scaling

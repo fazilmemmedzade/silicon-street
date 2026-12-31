@@ -2254,33 +2254,50 @@ select {
     height: var(--hud-top-h);
     min-height: var(--hud-top-h);
     flex-wrap: nowrap;
-    padding: 0 8px;
-    gap: 6px;
+    padding: 0 6px;
+    gap: 5px;
   }
   #desktop-menu-popover {
     display: none !important;
   }
   .hud-brand,
   .hud-market-chip,
-  .clock-pill,
   .hud-actions-desktop,
   #hud-minimap-wrap,
   #btn-chat-toggle {
     display: none !important;
   }
+  .hud-left {
+    gap: 4px;
+    min-width: 0;
+  }
   .hud-actions-mobile {
     display: flex;
-    gap: 6px;
+    gap: 4px;
+    flex-shrink: 0;
   }
   .hud-stat {
-    padding: 2px 8px;
+    padding: 2px 7px;
+    gap: 4px;
     height: 30px;
+    font-size: 11.5px;
+  }
+  .hud-stat .val {
     font-size: 12px;
   }
+  .hud-stat .game-icon {
+    width: 17px;
+    height: 17px;
+  }
   .hud-btn {
-    height: 32px;
-    padding: 0 11px;
-    font-size: 12px;
+    height: 30px;
+    padding: 0 9px;
+    gap: 4px;
+    font-size: 11.5px;
+  }
+  .hud-btn .game-icon {
+    width: 18px;
+    height: 18px;
   }
   #hud-objective {
     top: calc(var(--hud-top-h) + 8px);
@@ -3481,5 +3498,16 @@ select {
 @media (max-width: 520px) {
   .store-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 440px) {
+  .hud-actions-mobile .hud-btn > span:not(.icon-slot) {
+    display: none;
+  }
+  .hud-actions-mobile .hud-btn {
+    width: 32px;
+    padding: 0;
+    justify-content: center;
   }
 }

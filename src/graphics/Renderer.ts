@@ -74,6 +74,7 @@ interface TrafficCarState {
   isVan: boolean;
   isPolice?: boolean;
   braking: boolean;
+  wasNearPlayer?: boolean;
 }
 
 export class WorldRenderer {
@@ -91,6 +92,10 @@ export class WorldRenderer {
   private trafficCars: TrafficCarState[] = [];
   private lastTrafficTime = -1;
   private pendingBrakeSound = false;
+  private pendingCarHorn = false;
+  private lastCarHornTime = -10;
+  private pendingCarPassBy = 0;
+  private lastCarPassByTime = -10;
   private gpsCacheKey = '';
   private gpsRoutePoints: Array<{ x: number; y: number }> = [];
   private waypointCancelRect: { x: number; y: number; w: number; h: number } | null = null;
@@ -182,6 +187,19 @@ export class WorldRenderer {
     if (!this.pendingBrakeSound) return false;
     this.pendingBrakeSound = false;
     return true;
+  }
+
+  public consumeCarHornSound(): boolean {
+    if (!this.pendingCarHorn) return false;
+    this.pendingCarHorn = false;
+    return true;
+  }
+
+  public consumeCarPassBySound(): number {
+    if (this.pendingCarPassBy <= 0) return 0;
+    const v = this.pendingCarPassBy;
+    this.pendingCarPassBy = 0;
+    return v;
   }
 
   private ensureMapPropRefs(map: NeighborhoodMapData): void {
@@ -1542,11 +1560,14 @@ export class WorldRenderer {
       const frontX = car.dir > 0 ? car.x + w : car.x;
 
       let shouldBrake = false;
-      for (const p of people) {
+      let blockedByPlayer = false;
+      for (let i = 0; i < people.length; i++) {
+        const p = people[i];
         if (Math.abs(p.y - carCenterY) > h / 2 + 12) continue;
         const ahead = (p.x - frontX) * car.dir;
         if (ahead >= -8 && ahead <= 76) {
           shouldBrake = true;
+          if (i === 0) blockedByPlayer = true;
           break;
         }
       }
@@ -1565,6 +1586,10 @@ export class WorldRenderer {
 
       const wasBraking = car.braking;
       car.braking = shouldBrake;
+      if (!wasBraking && blockedByPlayer && state.timeSec - this.lastCarHornTime >= 1.6) {
+        this.pendingCarHorn = true;
+        this.lastCarHornTime = state.timeSec;
+      }
       if (!wasBraking && shouldBrake && car.curSpeed > 20) {
         const distToPlayer = Math.hypot(car.x + w / 2 - state.player.x, carCenterY - state.player.y);
         if (distToPlayer < 260) {
@@ -1578,6 +1603,15 @@ export class WorldRenderer {
       }
 
       car.x += car.dir * car.curSpeed * dt;
+      const centerX = car.x + w / 2;
+      const dy = Math.abs(carCenterY - state.player.y);
+      const dist = Math.hypot(centerX - state.player.x, carCenterY - state.player.y);
+      const nearNow = dist < 195 && dy < 170;
+      if (nearNow && !car.wasNearPlayer && car.curSpeed > 18 && state.timeSec - this.lastCarPassByTime >= 3.4) {
+        this.pendingCarPassBy = Math.max(0.45, Math.min(1, 1 - dist / 240));
+        this.lastCarPassByTime = state.timeSec;
+      }
+      car.wasNearPlayer = nearNow;
       if (car.dir > 0 && car.x > WORLD_WIDTH + 16) {
         car.x = -w - 16;
       } else if (car.dir < 0 && car.x < -w - 16) {

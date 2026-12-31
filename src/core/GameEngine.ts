@@ -203,8 +203,6 @@ export class GameEngine {
   private saboteurs: SaboteurNPC[] = [];
   private saboteurTimer = 55;
   private callingPoliceTimer = 0;
-  private ambientAudioTimer = 0;
-  private customerChatterTimer = 6;
   private lastPlayerPlotId: number | null = null;
   private policeOfficers: PoliceOfficerState[] = [
     {
@@ -214,7 +212,7 @@ export class GameEngine {
       y: 24.45 * TILE_SIZE,
       dir: 'right',
       walkFrame: 0,
-      speed: 44,
+      speed: 52,
       cooldown: 0,
       alertTimer: 0,
       state: 'PATROL',
@@ -234,7 +232,7 @@ export class GameEngine {
       y: 37.45 * TILE_SIZE,
       dir: 'left',
       walkFrame: 0,
-      speed: 46,
+      speed: 54,
       cooldown: 0,
       alertTimer: 0,
       state: 'PATROL',
@@ -254,7 +252,7 @@ export class GameEngine {
       y: 24.45 * TILE_SIZE,
       dir: 'right',
       walkFrame: 0,
-      speed: 44,
+      speed: 52,
       cooldown: 0,
       alertTimer: 0,
       state: 'PATROL',
@@ -262,9 +260,29 @@ export class GameEngine {
       wpIndex: 1,
       waypoints: [
         { x: 48 * TILE_SIZE + 16, y: 24.45 * TILE_SIZE },
-        { x: 76 * TILE_SIZE + 16, y: 24.45 * TILE_SIZE },
-        { x: 76 * TILE_SIZE + 16, y: 28.5 * TILE_SIZE },
+        { x: 92 * TILE_SIZE + 16, y: 24.45 * TILE_SIZE },
+        { x: 92 * TILE_SIZE + 16, y: 28.5 * TILE_SIZE },
         { x: 48 * TILE_SIZE + 16, y: 28.5 * TILE_SIZE },
+      ],
+    },
+    {
+      id: 'police-4',
+      name: 'Polis · Rəşad',
+      x: 28 * TILE_SIZE + 16,
+      y: 49.45 * TILE_SIZE,
+      dir: 'left',
+      walkFrame: 0,
+      speed: 50,
+      cooldown: 0,
+      alertTimer: 0,
+      state: 'PATROL',
+      inspectTimer: 0,
+      wpIndex: 1,
+      waypoints: [
+        { x: 20 * TILE_SIZE + 16, y: 49.45 * TILE_SIZE },
+        { x: 38 * TILE_SIZE + 16, y: 49.45 * TILE_SIZE },
+        { x: 38 * TILE_SIZE + 16, y: 41.5 * TILE_SIZE },
+        { x: 20 * TILE_SIZE + 16, y: 41.5 * TILE_SIZE },
       ],
     },
   ];
@@ -1577,13 +1595,6 @@ export class GameEngine {
     }
     this.lastShadyOpen = shadyNow;
 
-    this.ambientAudioTimer -= dt;
-    if (this.ambientAudioTimer <= 0) {
-      this.ambientAudioTimer = 1.0;
-      const isNightNow = this.gameMinutes >= 1140 || this.gameMinutes < 360;
-      const isRainNow = this.gameMinutes >= 1180 || this.gameMinutes < 390;
-      soundEngine.updateAmbient(isNightNow, isRainNow);
-    }
     if (this.callingPoliceTimer > 0) {
       this.callingPoliceTimer = Math.max(0, this.callingPoliceTimer - dt);
     }
@@ -1651,18 +1662,6 @@ export class GameEngine {
         this.toast(`${c.name} gözləməkdən bezib getdi.`, 'info', true);
         soundEngine.customerLeave();
         this.sendCustomerAway(c);
-      }
-    }
-
-    // Periodic ambient customer mumbling when customers are waiting nearby
-    this.customerChatterTimer -= dt;
-    if (this.customerChatterTimer <= 0) {
-      this.customerChatterTimer = 6 + Math.random() * 4;
-      const nearby = this.customers.find(
-        (c) => c.state === 'WAITING_COUNTER' && Math.hypot(this.player.x - c.x, this.player.y - c.y) < 240
-      );
-      if (nearby) {
-        soundEngine.mumble(nearby.intent === 'ANGRY_RETURN' ? 'angry' : 'friendly');
       }
     }
 
@@ -1854,6 +1853,13 @@ export class GameEngine {
     }
     if (this.renderer.consumeBrakeSound()) {
       soundEngine.carBrake();
+    }
+    if (this.renderer.consumeCarHornSound()) {
+      soundEngine.carHorn();
+    }
+    const carPassBy = this.renderer.consumeCarPassBySound();
+    if (carPassBy > 0) {
+      soundEngine.carPassBy(carPassBy);
     }
 
     // Free walk-on Aquapark S-curve water slide: step onto the wooden tower launch mat to slide into the pool!
@@ -2114,7 +2120,7 @@ export class GameEngine {
   }
 
   private isPoliceActive(): boolean {
-    return this.gameMinutes >= 1140 || this.gameMinutes < 360;
+    return true;
   }
 
   private triggerInteract(): void {
@@ -5009,6 +5015,11 @@ export class GameEngine {
       best.x = safe.x;
       best.y = safe.y;
     }
+    if (Math.hypot(best.x - this.player.x, best.y - this.player.y) > 280) {
+      const near = this.snapToWalkable(this.player.x + 180, this.player.y - 96);
+      best.x = near.x;
+      best.y = near.y;
+    }
     best.state = 'APPROACHING';
     best.alertTimer = 16;
     best.cooldown = 0;
@@ -5028,13 +5039,22 @@ export class GameEngine {
       if (cop.cooldown > 0) cop.cooldown = Math.max(0, cop.cooldown - dt);
       if (cop.alertTimer > 0) cop.alertTimer = Math.max(0, cop.alertTimer - dt);
 
+      // Unstick officer if ever overlapping a solid wall/glass/shop tile
+      const copTx = Math.max(0, Math.min(MAP_COLS - 1, Math.floor(cop.x / TILE_SIZE)));
+      const copTy = Math.max(0, Math.min(MAP_ROWS - 1, Math.floor(cop.y / TILE_SIZE)));
+      if (this.map.solid[copTy]?.[copTx]) {
+        const safe = this.snapToWalkable(cop.x, cop.y);
+        cop.x = safe.x;
+        cop.y = safe.y;
+      }
+
       if (!policeOnDuty && cop.state === 'PATROL') continue;
 
       if (cop.state === 'INSPECTING') {
         cop.inspectTimer = Math.max(0, cop.inspectTimer - dt);
         if (cop.inspectTimer <= 0) {
           cop.state = 'PATROL';
-          cop.cooldown = 45;
+          cop.cooldown = 22;
           cop.alertTimer = 2.5;
           const carriedIllegal = this.player.inventory.filter((i) => i.undocumented && !i.shelfPrice);
           if (carriedIllegal.length > 0) {
@@ -5112,21 +5132,25 @@ export class GameEngine {
 
       if (cop.state === 'APPROACHING') {
         const playerDist = Math.hypot(this.player.x - cop.x, this.player.y - cop.y);
-        if (playerDist > 360 || cop.alertTimer <= 0) {
+        if (playerDist > 420 || cop.alertTimer <= 0 || insideShop) {
           cop.state = 'PATROL';
-          cop.cooldown = 20;
           cop.alertTimer = 0;
+          for (const other of this.policeOfficers) {
+            other.cooldown = Math.max(other.cooldown, 50);
+          }
           this.toast('Polis patrulundan yayınmağı bacardın!', 'ok');
           continue;
         }
-        if (playerDist < 38) {
+        if (playerDist < 42) {
           cop.state = 'INSPECTING';
-          cop.inspectTimer = 2.0;
+          cop.inspectTimer = 1.6;
           cop.alertTimer = 3.0;
           soundEngine.policeSiren();
           continue;
         }
-        this.moveNpcAvoidingWalls(cop, this.player.x, this.player.y, 86, dt);
+        const path = findPath(this.map.solid, TILE_SIZE, cop, this.player);
+        const nextPt = path[0] ?? this.player;
+        this.moveNpcAvoidingWalls(cop, nextPt.x, nextPt.y, 102, dt);
         continue;
       }
 
@@ -5135,27 +5159,39 @@ export class GameEngine {
         const dx = target.x - cop.x;
         const dy = target.y - cop.y;
         const dist = Math.hypot(dx, dy);
-        if (dist <= 3) {
+        if (dist <= 8) {
           cop.wpIndex = (cop.wpIndex + 1) % cop.waypoints.length;
         } else {
-          const step = Math.min(dist, cop.speed * dt);
-          cop.x += (dx / dist) * step;
-          cop.y += (dy / dist) * step;
-          cop.walkFrame += dt * 5;
-          cop.dir = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 'right' : 'left') : dy >= 0 ? 'down' : 'up';
+          const prevX = cop.x;
+          const prevY = cop.y;
+          this.moveNpcAvoidingWalls(cop, target.x, target.y, cop.speed, dt);
+          if (Math.hypot(cop.x - prevX, cop.y - prevY) < 0.2) {
+            const route = findPath(this.map.solid, TILE_SIZE, cop, target);
+            const nextPt = route[0];
+            if (nextPt) {
+              this.moveNpcAvoidingWalls(cop, nextPt.x, nextPt.y, cop.speed, dt);
+            } else {
+              cop.wpIndex = (cop.wpIndex + 1) % cop.waypoints.length;
+            }
+          }
         }
       }
 
       if (this.guideActive || insideShop || cop.cooldown > 0) continue;
 
       const playerDist = Math.hypot(this.player.x - cop.x, this.player.y - cop.y);
-      if (playerDist < 66) {
+      if (playerDist < 220) {
         const carriedIllegal = this.player.inventory.filter((i) => i.undocumented && !i.shelfPrice);
         if (carriedIllegal.length > 0) {
-          cop.state = 'INSPECTING';
-          cop.inspectTimer = 2.0;
-          cop.alertTimer = 3.0;
-          soundEngine.mumble('stern');
+          if (playerDist < 56) {
+            cop.state = 'INSPECTING';
+            cop.inspectTimer = 1.6;
+            cop.alertTimer = 3.0;
+          } else {
+            cop.state = 'APPROACHING';
+            cop.alertTimer = 10;
+            this.toast(`${cop.name} şübhəli detal gördü, yaxınlaşır!`, 'danger');
+          }
           soundEngine.policeSiren();
         }
       }

@@ -5,7 +5,7 @@
 <h1 align="center">Silikon Məhəlləsi (Silicon Street)</h1>
 
 <p align="center">
-  <strong>v5.0.1 · 2D quş baxışı online kompüter emalatxanası, diaqnostika laboratoriyası və canlı məhəllə biznes simulyatoru.</strong>
+  <strong>v5.1.0 · 2D quş baxışı online kompüter emalatxanası, diaqnostika laboratoriyası və canlı məhəllə biznes simulyatoru.</strong>
 </p>
 
 <p align="center">
