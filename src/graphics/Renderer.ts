@@ -12,7 +12,6 @@ import {
 import { getSpec } from '../data/hardwareCatalog';
 import { getPlayerSkin } from '../data/cosmeticsCatalog';
 import { censorProfanity } from '../systems/ProfanityFilter';
-import { findPath } from '../systems/Pathfinding';
 import { getShopFloors, getStaffCount } from '../systems/ShopProgressionSystem';
 import {
   AssembledPC,
@@ -20,10 +19,8 @@ import {
   HardwareItem,
   InteractTarget,
   PlayerState,
-  PoliceOfficerState,
   PublicListing,
   RemotePlayerState,
-  SaboteurNPC,
   ShopPlot,
 } from '../types/models';
 import { ATLAS_SCALE, CHARACTER_PALETTES, SpriteAtlas } from './SpriteGenerator';
@@ -47,10 +44,6 @@ export interface RenderContextState {
   activeWaypoint?: { label: string; x: number; y: number; color: string } | null;
   aquaSplashProgress?: number;
   lowPower?: boolean;
-  policeOfficers?: PoliceOfficerState[];
-  saboteurs?: SaboteurNPC[];
-  isSitting?: boolean;
-  isCallingPolice?: boolean;
 }
 
 interface ScreenTag {
@@ -62,18 +55,6 @@ interface ScreenTag {
   textColor?: string;
   size?: 'sm' | 'md' | 'sign';
   minWidth?: number;
-}
-
-interface TrafficCarState {
-  x: number;
-  y: number;
-  dir: 1 | -1;
-  maxSpeed: number;
-  curSpeed: number;
-  color: string;
-  isVan: boolean;
-  isPolice?: boolean;
-  braking: boolean;
 }
 
 export class WorldRenderer {
@@ -88,100 +69,11 @@ export class WorldRenderer {
   private cachedPropsMapRef: NeighborhoodMapData | null = null;
   private cachedFountainProp: NeighborhoodMapData['props'][number] | null = null;
   private cachedAquaparkProp: NeighborhoodMapData['props'][number] | null = null;
-  private trafficCars: TrafficCarState[] = [];
-  private lastTrafficTime = -1;
-  private pendingBrakeSound = false;
-  private gpsCacheKey = '';
-  private gpsRoutePoints: Array<{ x: number; y: number }> = [];
-  private waypointCancelRect: { x: number; y: number; w: number; h: number } | null = null;
 
   constructor() {
     this.atlas = new SpriteAtlas();
     this.lampGlowSprite = this.makeGlowSprite(176, '242, 186, 92');
     this.plotGlowSprite = this.makeGlowSprite(256, '230, 195, 130');
-    const specs: Array<Omit<TrafficCarState, 'curSpeed' | 'braking'>> = [
-      { x: 180, y: 12.48 * TILE_SIZE, dir: 1, maxSpeed: 68, color: '#3b82f6', isVan: false },
-      { x: 1480, y: 12.48 * TILE_SIZE, dir: 1, maxSpeed: 68, color: '#cbd5e1', isVan: false },
-      { x: 2480, y: 12.48 * TILE_SIZE, dir: 1, maxSpeed: 68, color: '#94a3b8', isVan: false },
-      { x: 640, y: 13.78 * TILE_SIZE, dir: -1, maxSpeed: 56, color: '#d9822b', isVan: true },
-      { x: 1960, y: 13.82 * TILE_SIZE, dir: -1, maxSpeed: 56, color: '#64748b', isVan: false },
-      { x: 310, y: 25.48 * TILE_SIZE, dir: 1, maxSpeed: 76, color: '#e2e8f0', isVan: false },
-      { x: 1620, y: 25.48 * TILE_SIZE, dir: 1, maxSpeed: 76, color: '#38bdf8', isVan: false },
-      { x: 2620, y: 25.48 * TILE_SIZE, dir: 1, maxSpeed: 76, color: '#cbd5e1', isVan: false },
-      { x: 1120, y: 26.82 * TILE_SIZE, dir: -1, maxSpeed: 64, color: '#2ea043', isVan: false },
-      { x: 2240, y: 26.78 * TILE_SIZE, dir: -1, maxSpeed: 64, color: '#f59e0b', isVan: true },
-      { x: 900, y: 38.45 * TILE_SIZE, dir: 1, maxSpeed: 60, color: '#94a3b8', isVan: true },
-      { x: 2150, y: 38.48 * TILE_SIZE, dir: 1, maxSpeed: 60, color: '#22c55e', isVan: false },
-      { x: 180, y: 39.82 * TILE_SIZE, dir: -1, maxSpeed: 72, color: '#ef4444', isVan: false },
-      { x: 1460, y: 39.82 * TILE_SIZE, dir: -1, maxSpeed: 72, color: '#64748b', isVan: false },
-      { x: 420, y: 26.82 * TILE_SIZE, dir: -1, maxSpeed: 62, color: '#0f172a', isVan: false, isPolice: true },
-      { x: 760, y: 38.48 * TILE_SIZE, dir: 1, maxSpeed: 58, color: '#0f172a', isVan: false, isPolice: true },
-    ];
-    this.trafficCars = specs.map((s) => ({ ...s, curSpeed: s.maxSpeed, braking: false }));
-  }
-
-  public isPointOnWaypointCancel(sx: number, sy: number): boolean {
-    const r = this.waypointCancelRect;
-    if (!r) return false;
-    return sx >= r.x && sx <= r.x + r.w && sy >= r.y && sy <= r.y + r.h;
-  }
-
-  public getTrafficCarRects(): Array<{ x: number; y: number; w: number; h: number }> {
-    return this.trafficCars.map((c) => ({
-      x: c.x,
-      y: c.y,
-      w: c.isVan ? 60 : 48,
-      h: c.isVan ? 24 : 22,
-    }));
-  }
-
-  public getNearestPoliceCarPos(px: number, py: number): { x: number; y: number } | null {
-    const policeCars = this.trafficCars.filter((c) => c.isPolice);
-    if (policeCars.length === 0) return null;
-    let best = policeCars[0];
-    let bestDist = Infinity;
-    for (const c of policeCars) {
-      const d = Math.hypot(c.x - px, c.y - py);
-      if (d < bestDist) {
-        bestDist = d;
-        best = c;
-      }
-    }
-    if (bestDist > 260) {
-      const roadLanes = [13.78 * TILE_SIZE, 26.82 * TILE_SIZE, 38.48 * TILE_SIZE];
-      let nearestLaneY = best.y;
-      let laneDist = Infinity;
-      for (const ly of roadLanes) {
-        if (Math.abs(ly - py) < laneDist) {
-          laneDist = Math.abs(ly - py);
-          nearestLaneY = ly;
-        }
-      }
-      const offsets = best.dir > 0 ? [-150, 150, -230, 230, -310, 310] : [150, -150, 230, -230, 310, -310];
-      let chosenX = Math.max(40, Math.min(WORLD_WIDTH - 90, px + offsets[0]));
-      for (const off of offsets) {
-        const candX = Math.max(40, Math.min(WORLD_WIDTH - 90, px + off));
-        const hitsPlayer = Math.hypot(candX + 24 - px, nearestLaneY + 11 - py) < 56;
-        const hitsOther = this.trafficCars.some(
-          (other) => other !== best && Math.abs(other.y - nearestLaneY) < 10 && Math.abs(other.x - candX) < 76
-        );
-        if (!hitsPlayer && !hitsOther) {
-          chosenX = candX;
-          break;
-        }
-      }
-      best.y = nearestLaneY;
-      best.x = chosenX;
-      best.curSpeed = 0;
-      best.braking = true;
-    }
-    return { x: best.x + 24, y: best.y + (py < best.y ? -8 : 28) };
-  }
-
-  public consumeBrakeSound(): boolean {
-    if (!this.pendingBrakeSound) return false;
-    this.pendingBrakeSound = false;
-    return true;
   }
 
   private ensureMapPropRefs(map: NeighborhoodMapData): void {
@@ -303,7 +195,6 @@ export class WorldRenderer {
     this.drawShopInteriors(ctx, state, tags, minCol, maxCol, minRow, maxRow);
     this.drawWholesaleInterior(ctx, state, tags);
     this.drawProps(ctx, state, tags, minCol, maxCol, minRow, maxRow);
-    this.drawGpsRoute(ctx, state);
     this.drawEntities(ctx, state, tags, minCol, maxCol, minRow, maxRow);
     this.drawShopRoofs(ctx, state, tags, minCol, maxCol, minRow, maxRow);
     this.collectZoneSigns(state, tags);
@@ -1522,179 +1413,6 @@ export class WorldRenderer {
     }
   }
 
-  private updateTrafficCars(state: RenderContextState): void {
-    const dt =
-      this.lastTrafficTime < 0 ? 0.016 : Math.max(0, Math.min(0.05, state.timeSec - this.lastTrafficTime));
-    this.lastTrafficTime = state.timeSec;
-
-    const people: Array<{ x: number; y: number }> = [
-      { x: state.player.x, y: state.player.y },
-      ...state.customers.map((c) => ({ x: c.x, y: c.y })),
-      ...state.remotePlayers.map((rp) => ({ x: rp.x, y: rp.y })),
-      ...(state.policeOfficers ?? []).map((cop) => ({ x: cop.x, y: cop.y })),
-      ...(state.saboteurs ?? []).map((thief) => ({ x: thief.x, y: thief.y })),
-    ];
-
-    for (const car of this.trafficCars) {
-      const w = car.isVan ? 60 : 48;
-      const h = car.isVan ? 24 : 22;
-      const carCenterY = car.y + h / 2;
-      const frontX = car.dir > 0 ? car.x + w : car.x;
-
-      let shouldBrake = false;
-      for (const p of people) {
-        if (Math.abs(p.y - carCenterY) > h / 2 + 12) continue;
-        const ahead = (p.x - frontX) * car.dir;
-        if (ahead >= -8 && ahead <= 76) {
-          shouldBrake = true;
-          break;
-        }
-      }
-
-      if (!shouldBrake) {
-        for (const other of this.trafficCars) {
-          if (other === car || other.dir !== car.dir || Math.abs(other.y - car.y) > 4) continue;
-          const otherBack = car.dir > 0 ? other.x : other.x + (other.isVan ? 60 : 48);
-          const gap = (otherBack - frontX) * car.dir;
-          if (gap >= 0 && gap <= 46) {
-            shouldBrake = true;
-            break;
-          }
-        }
-      }
-
-      const wasBraking = car.braking;
-      car.braking = shouldBrake;
-      if (!wasBraking && shouldBrake && car.curSpeed > 20) {
-        const distToPlayer = Math.hypot(car.x + w / 2 - state.player.x, carCenterY - state.player.y);
-        if (distToPlayer < 260) {
-          this.pendingBrakeSound = true;
-        }
-      }
-      if (shouldBrake) {
-        car.curSpeed = Math.max(0, car.curSpeed - 220 * dt);
-      } else {
-        car.curSpeed = Math.min(car.maxSpeed, car.curSpeed + 110 * dt);
-      }
-
-      car.x += car.dir * car.curSpeed * dt;
-      if (car.dir > 0 && car.x > WORLD_WIDTH + 16) {
-        car.x = -w - 16;
-      } else if (car.dir < 0 && car.x < -w - 16) {
-        car.x = WORLD_WIDTH + 16;
-      }
-    }
-  }
-
-  private drawSingleTrafficCar(
-    ctx: CanvasRenderingContext2D,
-    car: TrafficCarState,
-    isNight: boolean,
-    timeSec: number
-  ): void {
-    const bounce = car.curSpeed > 12 ? Math.sin(timeSec * 18 + car.x * 0.05) * 0.4 : 0;
-    const x = car.x;
-    const y = car.y + bounce;
-    const w = car.isVan ? 60 : 48;
-    const h = car.isVan ? 24 : 22;
-
-    if (car.curSpeed > 12) {
-      const exhaustX = car.dir > 0 ? x - 3 : x + w + 3;
-      for (let p = 0; p < 2; p++) {
-        const phase = (timeSec * 2.4 + p * 0.5 + car.y * 0.01) % 1;
-        const px = exhaustX - car.dir * phase * 14;
-        const py = y + h * 0.68 - phase * 4;
-        ctx.fillStyle = `rgba(180, 195, 210, ${(1 - phase) * 0.2})`;
-        ctx.beginPath();
-        ctx.arc(px, py, 1.8 + phase * 2.4, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
-    ctx.fillRect(x + 2, y + 3, w, h);
-
-    ctx.fillStyle = '#090b0f';
-    ctx.fillRect(x + 7, y - 1.5, 9, 2);
-    ctx.fillRect(x + w - 16, y - 1.5, 9, 2);
-    ctx.fillRect(x + 7, y + h - 0.5, 9, 2);
-    ctx.fillRect(x + w - 16, y + h - 0.5, 9, 2);
-
-    ctx.fillStyle = car.isPolice ? '#0f172a' : car.color;
-    ctx.fillRect(x, y, w, h);
-    if (car.isPolice) {
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillRect(x + 13, y + 1, w - 26, h - 2);
-      const redFirst = Math.floor(timeSec * 8) % 2 === 0;
-      const barX = x + w / 2 - 2;
-      ctx.fillStyle = redFirst ? '#ef4444' : '#3b82f6';
-      ctx.fillRect(barX, y + 3, 4, (h - 6) / 2);
-      ctx.fillStyle = redFirst ? '#3b82f6' : '#ef4444';
-      ctx.fillRect(barX, y + h / 2, 4, (h - 6) / 2);
-
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = redFirst ? 'rgba(239, 68, 68, 0.22)' : 'rgba(59, 130, 246, 0.22)';
-      ctx.beginPath();
-      ctx.arc(x + w / 2, y + h / 2, 24, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-    ctx.strokeStyle = '#0b0e12';
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-
-    if (!car.isPolice) {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-      ctx.fillRect(x + 4, y + 2, w - 8, 3);
-    }
-
-    ctx.fillStyle = '#141c26';
-    const cabX = car.isVan ? (car.dir > 0 ? x + w - 19 : x + 4) : x + 11;
-    const cabW = car.isVan ? 14 : w - 22;
-    ctx.fillRect(cabX, y + 3.5, cabW, h - 7);
-    ctx.fillStyle = 'rgba(148, 197, 255, 0.25)';
-    ctx.fillRect(car.dir > 0 ? cabX + cabW - 3 : cabX + 1, y + 4.5, 2, h - 9);
-
-    const frontX = car.dir > 0 ? x + w - 3 : x;
-    const backX = car.dir > 0 ? x : x + w - 3;
-    ctx.fillStyle = '#fef08a';
-    ctx.fillRect(frontX, y + 3, 3, 4);
-    ctx.fillRect(frontX, y + h - 7, 3, 4);
-    ctx.fillStyle = car.braking ? '#ff2e2e' : '#b91c1c';
-    ctx.fillRect(backX, y + 3, car.braking ? 3.5 : 2.5, 4);
-    ctx.fillRect(backX, y + h - 7, car.braking ? 3.5 : 2.5, 4);
-
-    if (car.braking) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = 'rgba(255, 46, 46, 0.28)';
-      ctx.beginPath();
-      ctx.arc(backX + 1, y + h / 2, 11, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    if (isNight) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      const beamX = car.dir > 0 ? x + w : x;
-      const beamDir = car.dir > 0 ? 1 : -1;
-      const grad = ctx.createLinearGradient(beamX, y + h / 2, beamX + beamDir * 52, y + h / 2);
-      grad.addColorStop(0, 'rgba(254, 240, 138, 0.32)');
-      grad.addColorStop(1, 'rgba(254, 240, 138, 0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.moveTo(beamX, y + 2);
-      ctx.lineTo(beamX + beamDir * 52, y - 6);
-      ctx.lineTo(beamX + beamDir * 52, y + h + 6);
-      ctx.lineTo(beamX, y + h - 2);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-    }
-  }
-
   private drawEntities(
     ctx: CanvasRenderingContext2D,
     state: RenderContextState,
@@ -1710,18 +1428,6 @@ export class WorldRenderer {
     const viewMaxX = (maxCol + 2) * TILE_SIZE;
     const viewMinY = (minRow - 2) * TILE_SIZE;
     const viewMaxY = (maxRow + 2) * TILE_SIZE;
-
-    this.updateTrafficCars(state);
-    const isNight = state.gameMinutes >= 1080 || state.gameMinutes < 420;
-    const isPoliceEvening = state.gameMinutes >= 1140 || state.gameMinutes < 360;
-    for (const car of this.trafficCars) {
-      if (car.isPolice && !isPoliceEvening) continue;
-      if (car.x + 70 < viewMinX || car.x - 10 > viewMaxX || car.y + 30 < viewMinY || car.y - 10 > viewMaxY) continue;
-      list.push({
-        y: car.y + (car.isVan ? 24 : 22),
-        draw: () => this.drawSingleTrafficCar(ctx, car, isNight, state.timeSec),
-      });
-    }
 
     for (const c of state.customers) {
       if (c.x < viewMinX || c.x > viewMaxX || c.y < viewMinY || c.y > viewMaxY) continue;
@@ -1760,159 +1466,6 @@ export class WorldRenderer {
                       ? 'TƏMİR'
                       : 'ALIR';
             tags.push({ wx: c.x, wy: c.y - 40, text: tag, accent: color, size: 'sm' });
-          }
-        },
-      });
-    }
-
-    const hasUndocumented = state.player.inventory.some((i) => i.undocumented && !i.shelfPrice);
-    for (const cop of state.policeOfficers ?? []) {
-      if (cop.x < viewMinX || cop.x > viewMaxX || cop.y < viewMinY || cop.y > viewMaxY) continue;
-      list.push({
-        y: cop.y,
-        draw: () => {
-          if (hasUndocumented || cop.alertTimer > 0) {
-            ctx.save();
-            const flash = cop.alertTimer > 0 && Math.floor(state.timeSec * 8) % 2 === 0;
-            ctx.strokeStyle = flash ? 'rgba(239, 68, 68, 0.34)' : 'rgba(59, 130, 246, 0.22)';
-            ctx.fillStyle = flash ? 'rgba(239, 68, 68, 0.05)' : 'rgba(59, 130, 246, 0.04)';
-            ctx.lineWidth = 1.4;
-            ctx.setLineDash([5, 5]);
-            ctx.beginPath();
-            ctx.arc(cop.x, cop.y, 72, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-            ctx.restore();
-          }
-
-          this.atlas.drawCharacter(
-            ctx,
-            cop.x,
-            cop.y,
-            cop.dir,
-            cop.walkFrame,
-            {
-              skin: '#e0b490',
-              hair: '#0f172a',
-              jacket: '#1e3a8a',
-              shirt: '#3b82f6',
-              pants: '#0f172a',
-              shoes: '#090d16',
-            },
-            0.96,
-            undefined,
-            undefined,
-            state.timeSec
-          );
-
-          ctx.save();
-          ctx.fillStyle = '#0f2557';
-          ctx.fillRect(cop.x - 6, cop.y - 27, 12, 4);
-          ctx.fillStyle = '#1d4ed8';
-          ctx.fillRect(cop.x - 5, cop.y - 29, 10, 3);
-          ctx.fillStyle = '#e2e8f0';
-          ctx.fillRect(cop.x - 1.5, cop.y - 28, 3, 2);
-          if (cop.alertTimer > 0) {
-            const sirenRed = Math.floor(state.timeSec * 10) % 2 === 0;
-            ctx.fillStyle = sirenRed ? 'rgba(239, 68, 68, 0.85)' : 'rgba(59, 130, 246, 0.85)';
-            ctx.beginPath();
-            ctx.arc(cop.x, cop.y - 32, 3.2, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          ctx.restore();
-
-          if (cop.state === 'INSPECTING') {
-            const scanR = 14 + Math.abs(Math.sin(state.timeSec * 6)) * 12;
-            ctx.save();
-            ctx.strokeStyle = 'rgba(59, 130, 246, 0.85)';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.arc(state.player.x, state.player.y - 8, scanR, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.restore();
-          }
-
-          tags.push({
-            wx: cop.x,
-            wy: cop.y - 40,
-            text:
-              cop.state === 'INSPECTING'
-                ? 'Yoxlanır...'
-                : cop.state === 'ARRESTING'
-                  ? 'Polis · Həbs!'
-                  : cop.state === 'APPROACHING' || cop.alertTimer > 0
-                    ? 'Polis · Yoxlama!'
-                    : 'Polis',
-            accent: cop.state !== 'PATROL' || cop.alertTimer > 0 ? '#ef4444' : '#3b82f6',
-            size: 'sm',
-          });
-        },
-      });
-    }
-
-    for (const thief of state.saboteurs ?? []) {
-      if (thief.x < viewMinX || thief.x > viewMaxX || thief.y < viewMinY || thief.y > viewMaxY) continue;
-      list.push({
-        y: thief.y,
-        draw: () => {
-          this.atlas.drawCharacter(
-            ctx,
-            thief.x,
-            thief.y,
-            thief.dir,
-            thief.walkFrame,
-            {
-              skin: '#d4a373',
-              hair: '#090b0f',
-              jacket: '#18181b',
-              shirt: '#dc2626',
-              pants: '#0f172a',
-              shoes: '#05070a',
-            },
-            0.96,
-            undefined,
-            undefined,
-            state.timeSec
-          );
-
-          ctx.save();
-          ctx.fillStyle = '#090b0f';
-          ctx.fillRect(thief.x - 5.5, thief.y - 30, 11, 5);
-          if (thief.state === 'FLEEING') {
-            const boxX = thief.dir === 'left' ? thief.x - 13 : thief.dir === 'right' ? thief.x + 2 : thief.x - 6;
-            const boxY = thief.y - 18 + Math.sin(thief.walkFrame) * 1.2;
-            ctx.fillStyle = '#b47b44';
-            ctx.fillRect(boxX, boxY, 12, 9);
-            ctx.strokeStyle = '#6e4722';
-            ctx.lineWidth = 1;
-            ctx.strokeRect(boxX, boxY, 12, 9);
-            ctx.fillStyle = '#e6c79c';
-            ctx.fillRect(boxX + 4, boxY, 4, 9);
-          } else {
-            ctx.fillStyle = '#18181b';
-            ctx.fillRect(thief.x - 9, thief.y - 26, 3, 7);
-            ctx.fillRect(thief.x + 6, thief.y - 26, 3, 7);
-          }
-          ctx.restore();
-
-          const ownerPlot = state.plots.find((p) => p.plotId === thief.plotId);
-          const nearPlayer = Math.hypot(state.player.x - thief.x, state.player.y - thief.y) < 260;
-          if (thief.state === 'FLEEING' && (ownerPlot?.hasDetector || nearPlayer)) {
-            tags.push({
-              wx: thief.x,
-              wy: thief.y - 40,
-              text: ownerPlot?.hasDetector ? 'OĞRU! · Qaçır!' : 'Oğru!',
-              accent: '#ef4444',
-              size: 'sm',
-            });
-          } else if (thief.state !== 'FLEEING') {
-            tags.push({
-              wx: thief.x,
-              wy: thief.y - 40,
-              text: thief.state === 'CAUGHT' ? 'Tutuldu!' : 'Həbs edildi',
-              accent: '#f59e0b',
-              size: 'sm',
-            });
           }
         },
       });
@@ -2043,23 +1596,8 @@ export class WorldRenderer {
           1.05,
           playerSkin.badgeKind,
           selfStyleVariant,
-          state.timeSec,
-          Boolean(state.isSitting)
+          state.timeSec
         );
-        if (state.isCallingPolice) {
-          ctx.save();
-          ctx.fillStyle = '#0f172a';
-          ctx.fillRect(state.player.x + 5, state.player.y - 27, 3.5, 6);
-          ctx.fillStyle = '#38bdf8';
-          ctx.fillRect(state.player.x + 5.6, state.player.y - 26, 2.3, 4);
-          const wave = (state.timeSec * 3) % 1;
-          ctx.strokeStyle = `rgba(56, 189, 248, ${(1 - wave) * 0.9})`;
-          ctx.lineWidth = 1.4;
-          ctx.beginPath();
-          ctx.arc(state.player.x + 8, state.player.y - 25, 3 + wave * 7, -0.7, 0.7);
-          ctx.stroke();
-          ctx.restore();
-        }
         const isFounderSelf =
           playerSkin.id === 'founder_skin' ||
           state.player.name.trim().toLowerCase() === 'fazil';
@@ -2730,110 +2268,6 @@ export class WorldRenderer {
     ctx.restore();
   }
 
-  private getGpsRoute(state: RenderContextState): { points: Array<{ x: number; y: number }>; meters: number } {
-    const wp = state.activeWaypoint;
-    if (!wp) {
-      this.gpsCacheKey = '';
-      this.gpsRoutePoints = [];
-      return { points: [], meters: 0 };
-    }
-
-    const ptx = Math.max(0, Math.min(MAP_COLS - 1, Math.floor(state.player.x / TILE_SIZE)));
-    const pty = Math.max(0, Math.min(MAP_ROWS - 1, Math.floor(state.player.y / TILE_SIZE)));
-    const gtx = Math.max(0, Math.min(MAP_COLS - 1, Math.floor(wp.x / TILE_SIZE)));
-    const gty = Math.max(0, Math.min(MAP_ROWS - 1, Math.floor(wp.y / TILE_SIZE)));
-
-    const key = `${ptx},${pty}->${gtx},${gty}`;
-    if (key !== this.gpsCacheKey) {
-      this.gpsCacheKey = key;
-      this.gpsRoutePoints = findPath(
-        state.map.solid,
-        TILE_SIZE,
-        { x: state.player.x, y: state.player.y },
-        { x: wp.x, y: wp.y }
-      );
-    }
-
-    const points: Array<{ x: number; y: number }> = [
-      { x: state.player.x, y: state.player.y },
-      ...this.gpsRoutePoints,
-    ];
-    if (points.length === 1 || Math.hypot(points[points.length - 1].x - wp.x, points[points.length - 1].y - wp.y) > 12) {
-      points.push({ x: wp.x, y: wp.y });
-    }
-
-    let pxDist = 0;
-    for (let i = 1; i < points.length; i++) {
-      pxDist += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
-    }
-    return { points, meters: Math.max(1, Math.round(pxDist / 24)) };
-  }
-
-  private drawGpsRoute(ctx: CanvasRenderingContext2D, state: RenderContextState): void {
-    const wp = state.activeWaypoint;
-    if (!wp) return;
-    const { points } = this.getGpsRoute(state);
-    if (points.length < 2) return;
-
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-
-    const tracePath = () => {
-      ctx.beginPath();
-      ctx.moveTo(points[0].x, points[0].y);
-      for (let i = 1; i < points.length; i++) {
-        ctx.lineTo(points[i].x, points[i].y);
-      }
-    };
-
-    tracePath();
-    ctx.strokeStyle = wp.color;
-    ctx.globalAlpha = 0.16;
-    ctx.lineWidth = 7;
-    ctx.stroke();
-
-    tracePath();
-    ctx.globalAlpha = 0.88;
-    ctx.lineWidth = 2.6;
-    ctx.setLineDash([10, 8]);
-    ctx.lineDashOffset = -state.timeSec * 30;
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    ctx.globalAlpha = 0.92;
-    ctx.lineWidth = 1.8;
-    let carry = 44;
-    for (let i = 1; i < points.length; i++) {
-      const x1 = points[i - 1].x;
-      const y1 = points[i - 1].y;
-      const x2 = points[i].x;
-      const y2 = points[i].y;
-      const segLen = Math.hypot(x2 - x1, y2 - y1);
-      if (segLen < 1) continue;
-      const ang = Math.atan2(y2 - y1, x2 - x1);
-      let d = carry;
-      while (d < segLen - 16) {
-        const px = x1 + ((x2 - x1) * d) / segLen;
-        const py = y1 + ((y2 - y1) * d) / segLen;
-        ctx.save();
-        ctx.translate(px, py);
-        ctx.rotate(ang);
-        ctx.strokeStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.moveTo(-3.5, -3.5);
-        ctx.lineTo(2, 0);
-        ctx.lineTo(-3.5, 3.5);
-        ctx.stroke();
-        ctx.restore();
-        d += 96;
-      }
-      carry = Math.max(24, d - segLen);
-    }
-
-    ctx.restore();
-  }
-
   private renderWaypointPointer(
     ctx: CanvasRenderingContext2D,
     viewW: number,
@@ -2841,95 +2275,53 @@ export class WorldRenderer {
     state: RenderContextState
   ): void {
     const wp = state.activeWaypoint;
-    if (!wp) {
-      this.waypointCancelRect = null;
-      return;
-    }
+    if (!wp) return;
 
-    const { meters } = this.getGpsRoute(state);
     const dx = wp.x - state.player.x;
     const dy = wp.y - state.player.y;
+    const distMeters = Math.max(1, Math.round(Math.hypot(dx, dy) / 24));
     const sx = (wp.x - state.cameraX) * state.zoom + viewW / 2;
     const sy = (wp.y - state.cameraY) * state.zoom + viewH / 2;
 
-    const labelText = wp.label;
-    const distText = `${meters}m`;
+    const text = `${wp.label} · ${distMeters}m`;
     ctx.save();
-    ctx.font = "600 11.5px 'Baloo 2', 'Nunito', sans-serif";
-    const lw = Math.ceil(ctx.measureText(labelText).width);
-    ctx.font = "700 11px 'Consolas', 'Segoe UI', monospace";
-    const dw = Math.ceil(ctx.measureText(distText).width);
-
-    const boxW = lw + dw + 64;
-    const boxH = 26;
+    ctx.font = "700 11.5px 'Consolas', 'Segoe UI', monospace";
+    const tw = Math.ceil(ctx.measureText(text).width);
+    const boxW = tw + 34;
+    const boxH = 24;
     const marginX = Math.ceil(boxW / 2) + 12;
     const marginTop = 86;
     const marginBot = 96;
-    let clampedX = Math.max(marginX, Math.min(viewW - marginX, sx));
-    let clampedY = Math.max(marginTop, Math.min(viewH - marginBot, sy - 22));
-
-    if (clampedX + boxW / 2 > viewW - 186 && clampedY - boxH / 2 < 194) {
-      clampedY = 204;
-    }
-
+    const clampedX = Math.max(marginX, Math.min(viewW - marginX, sx));
+    const clampedY = Math.max(marginTop, Math.min(viewH - marginBot, sy));
     const angle = Math.atan2(dy, dx);
     const bx = Math.round(clampedX - boxW / 2);
     const by = Math.round(clampedY - boxH / 2);
 
-    // Cheap offset drop shadow (no shadowBlur, iOS 15 safe!)
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
-    this.roundRectPath(ctx, bx, by + 2, boxW, boxH, 8);
-    ctx.fill();
-
-    ctx.fillStyle = 'rgba(18, 25, 36, 0.94)';
-    this.roundRectPath(ctx, bx, by, boxW, boxH, 8);
-    ctx.fill();
+    ctx.fillStyle = 'rgba(11, 15, 20, 0.96)';
+    ctx.fillRect(bx, by, boxW, boxH);
     ctx.strokeStyle = wp.color;
-    ctx.lineWidth = 1.4;
-    this.roundRectPath(ctx, bx + 0.5, by + 0.5, boxW - 1, boxH - 1, 8);
-    ctx.stroke();
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(bx + 0.5, by + 0.5, boxW - 1, boxH - 1);
 
-    // Directional arrow
+    // Directional triangle arrow
     ctx.save();
-    ctx.translate(bx + 14, by + boxH / 2);
+    ctx.translate(bx + 13, by + boxH / 2);
     ctx.rotate(angle);
     ctx.fillStyle = wp.color;
     ctx.beginPath();
-    ctx.moveTo(5.5, 0);
-    ctx.lineTo(-3.5, -3.8);
-    ctx.lineTo(-1.8, 0);
-    ctx.lineTo(-3.5, 3.8);
+    ctx.moveTo(6, 0);
+    ctx.lineTo(-4, -4.5);
+    ctx.lineTo(-2, 0);
+    ctx.lineTo(-4, 4.5);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
 
-    ctx.font = "600 11.5px 'Baloo 2', 'Nunito', sans-serif";
-    ctx.fillStyle = '#f1f5f9';
+    ctx.fillStyle = '#ffd48a';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(labelText, bx + 27, by + boxH / 2 + 0.5);
-
-    const chipX = bx + 32 + lw;
-    ctx.font = "700 11px 'Consolas', 'Segoe UI', monospace";
-    ctx.fillStyle = wp.color;
-    ctx.fillText(distText, chipX, by + boxH / 2 + 0.5);
-
-    // Clickable cancel (×) button
-    const closeCx = bx + boxW - 13;
-    const closeCy = by + boxH / 2;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
-    ctx.beginPath();
-    ctx.arc(closeCx, closeCy, 8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#9aa7b6';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(closeCx - 3, closeCy - 3);
-    ctx.lineTo(closeCx + 3, closeCy + 3);
-    ctx.moveTo(closeCx + 3, closeCy - 3);
-    ctx.lineTo(closeCx - 3, closeCy + 3);
-    ctx.stroke();
-    this.waypointCancelRect = { x: closeCx - 11, y: by - 2, w: 24, h: boxH + 4 };
+    ctx.fillText(text, bx + 24, by + boxH / 2 + 0.5);
     ctx.restore();
   }
 
@@ -3120,79 +2512,6 @@ export class WorldRenderer {
     for (const rp of state.remotePlayers) {
       ctx.fillStyle = rp.isBot ? '#94a3b8' : '#2ea043';
       ctx.fillRect(rp.x * sx - 1.5, rp.y * sy - 1.5, 3, 3);
-    }
-
-    for (const cop of state.policeOfficers ?? []) {
-      const flash = Math.floor(state.timeSec * 4) % 2 === 0;
-      ctx.save();
-      ctx.fillStyle = cop.alertTimer > 0 ? (flash ? '#ef4444' : '#3b82f6') : '#38bdf8';
-      ctx.beginPath();
-      ctx.arc(cop.x * sx, cop.y * sy, 2.3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#0b0e12';
-      ctx.lineWidth = 0.8;
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    for (const thief of state.saboteurs ?? []) {
-      const ownerPlot = state.plots.find((p) => p.plotId === thief.plotId);
-      if (!ownerPlot?.hasDetector && thief.state === 'FLEEING') continue;
-      const flash = Math.floor(state.timeSec * 6) % 2 === 0;
-      ctx.save();
-      ctx.fillStyle = flash ? '#ef4444' : '#f59e0b';
-      ctx.beginPath();
-      ctx.arc(thief.x * sx, thief.y * sy, 2.8, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    if (state.activeWaypoint) {
-      const wp = state.activeWaypoint;
-      const { points } = this.getGpsRoute(state);
-      if (points.length >= 2) {
-        ctx.save();
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        ctx.beginPath();
-        ctx.moveTo(points[0].x * sx, points[0].y * sy);
-        for (let i = 1; i < points.length; i++) {
-          ctx.lineTo(points[i].x * sx, points[i].y * sy);
-        }
-        ctx.strokeStyle = wp.color;
-        ctx.globalAlpha = 0.35;
-        ctx.lineWidth = 3.2;
-        ctx.stroke();
-
-        ctx.globalAlpha = 0.96;
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([4, 3]);
-        ctx.lineDashOffset = -state.timeSec * 12;
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
-      }
-
-      const wx = wp.x * sx;
-      const wy = wp.y * sy;
-      const pulse = (state.timeSec * 1.4) % 1;
-      ctx.save();
-      ctx.strokeStyle = wp.color;
-      ctx.globalAlpha = (1 - pulse) * 0.9;
-      ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      ctx.arc(wx, wy, 3 + pulse * 5, 0, Math.PI * 2);
-      ctx.stroke();
-
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = wp.color;
-      ctx.beginPath();
-      ctx.arc(wx, wy, 3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#0b0e12';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      ctx.restore();
     }
 
     ctx.fillStyle = '#ffffff';

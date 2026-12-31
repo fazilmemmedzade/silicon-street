@@ -223,41 +223,6 @@ export interface ShopPlot {
   awningColor: string;
   floorTone: string;
   themeId?: string;
-  hasDetector?: boolean;
-}
-
-export interface PoliceOfficerState {
-  id: string;
-  name: string;
-  x: number;
-  y: number;
-  dir: 'up' | 'down' | 'left' | 'right';
-  walkFrame: number;
-  speed: number;
-  cooldown: number;
-  alertTimer: number;
-  state: 'PATROL' | 'APPROACHING' | 'INSPECTING' | 'ARRESTING';
-  inspectTimer: number;
-  arrestThiefId?: string;
-  wpIndex: number;
-  waypoints: Array<{ x: number; y: number }>;
-}
-
-export interface SaboteurNPC {
-  id: string;
-  plotId: number;
-  x: number;
-  y: number;
-  dir: 'up' | 'down' | 'left' | 'right';
-  walkFrame: number;
-  state: 'FLEEING' | 'CAUGHT' | 'ESCORTED';
-  stolenLabel: string;
-  stolenItem?: HardwareItem;
-  stolenCash: number;
-  escapeX: number;
-  escapeY: number;
-  carPos?: { x: number; y: number };
-  arrestTimer: number;
 }
 
 export interface PcRequirement {
@@ -438,9 +403,7 @@ export type InteractTargetType =
   | 'WHOLESALE_DESK'
   | 'CUSTOMS_TRUCK'
   | 'SHADY_DEALER'
-  | 'PARK_ATTRACTION'
-  | 'BENCH_REST'
-  | 'CATCH_THIEF';
+  | 'PARK_ATTRACTION';
 
 export type ParkActivityId = 'wheel' | 'arcade' | 'cafe' | 'shoot';
 
@@ -455,7 +418,6 @@ export interface InteractTarget {
   listingId?: string;
   dealerId?: string;
   parkActivityId?: ParkActivityId;
-  thiefId?: string;
 }
 
 export interface GameSnapshot {
