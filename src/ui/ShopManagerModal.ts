@@ -69,6 +69,7 @@ export function renderErpModal(
     onTakeLoan: () => void;
     onRenameBranch: (plotId: number, name: string) => void;
     onTeleportPlot: (plotId: number) => void;
+    onBuyDetector?: (plotId: number) => void;
   }
 ): void {
   const playerPlots = plots.filter((p) => p.isPlayerOwned);
@@ -118,6 +119,11 @@ export function renderErpModal(
             <td>
               <div class="table-actions">
                 ${upgCell}
+                ${
+                  p.hasDetector
+                    ? `<span class="tag ok mono" title="Oğurluq riskini 60% azaldır və həyəcan siqnalı çalır">Detektor ✓ (-60%)</span>`
+                    : `<button class="btn" data-buy-detector="${p.plotId}" ${player.cash < 1400 ? 'disabled' : ''} title="Oğurluq riskini 60% azaldır və oğru girəndə həyəcan siqnalı çalır">Detektor · 1,400 ₼</button>`
+                }
                 <button data-release-branch="${p.plotId}" title="İcarədən burax (pul qaytarılmır, yenidən almaq lazımdır)" style="padding:3px 7px;font-size:11px;border-color:var(--accent-danger);color:#ff9b98;">Burax</button>
                 <button data-tp="${p.plotId}" style="padding:3px 8px;font-size:11px;">Get</button>
               </div>
@@ -473,6 +479,9 @@ export function renderErpModal(
   });
   container.querySelectorAll<HTMLButtonElement>('[data-release-branch]').forEach((b) => {
     b.addEventListener('click', () => actions.onReleaseBranch(Number(b.dataset.releaseBranch)));
+  });
+  container.querySelectorAll<HTMLButtonElement>('[data-buy-detector]').forEach((b) => {
+    b.addEventListener('click', () => actions.onBuyDetector?.(Number(b.dataset.buyDetector)));
   });
   container.querySelectorAll<HTMLButtonElement>('[data-hire]').forEach((b) => {
     b.addEventListener('click', () => {
