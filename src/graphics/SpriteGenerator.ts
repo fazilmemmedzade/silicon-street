@@ -518,10 +518,11 @@ export class SpriteAtlas {
     scale = 1,
     badgeKind?: 'FOUNDER' | 'VIZIER' | 'GITHUB' | 'OG' | 'OG_ROSE' | 'WINTER' | 'IDEA',
     styleVariant?: SkinStyleVariant,
-    timeSec = 0
+    timeSec = 0,
+    isSitting = false
   ): void {
-    const bob = Math.abs(Math.sin(walkFrame)) * 1.6;
-    const legSwing = Math.sin(walkFrame) * 2.8;
+    const bob = isSitting ? 0 : Math.abs(Math.sin(walkFrame)) * 1.6;
+    const legSwing = isSitting ? 0 : Math.sin(walkFrame) * 2.8;
     const capeSway = Math.sin(walkFrame) * 1.6 + Math.sin(timeSec * 2.6) * 0.7;
     const auraPulse = 0.5 + 0.5 * Math.sin(timeSec * 3.1);
 
@@ -596,18 +597,27 @@ export class SpriteAtlas {
 
     // Trousers / legs
     ctx.fillStyle = palette.pants;
-    if (dir === 'left' || dir === 'right') {
+    if (isSitting) {
+      ctx.fillRect(-5.8, -8.5, 5, 5);
+      ctx.fillRect(0.8, -8.5, 5, 5);
+      // Shoes raised slightly while seated
+      ctx.fillStyle = palette.shoes;
+      ctx.fillRect(-6, -4.5, 5.2, 2.5);
+      ctx.fillRect(0.8, -4.5, 5.2, 2.5);
+      ctx.translate(0, 2);
+    } else if (dir === 'left' || dir === 'right') {
       ctx.fillRect(-3 + legSwing * 0.8, -8.5, 4.8, 7.5);
       ctx.fillRect(-2 - legSwing * 0.8, -8.5, 4.8, 7.5);
+      ctx.fillStyle = palette.shoes;
+      ctx.fillRect(-5.8, -2, 5, 2.6);
+      ctx.fillRect(0.8, -2, 5, 2.6);
     } else {
       ctx.fillRect(-5.5, -8.5 + legSwing * 0.45, 4.6, 7.5);
       ctx.fillRect(0.9, -8.5 - legSwing * 0.45, 4.6, 7.5);
+      ctx.fillStyle = palette.shoes;
+      ctx.fillRect(-5.8, -2, 5, 2.6);
+      ctx.fillRect(0.8, -2, 5, 2.6);
     }
-
-    // Shoes
-    ctx.fillStyle = palette.shoes;
-    ctx.fillRect(-5.8, -2, 5, 2.6);
-    ctx.fillRect(0.8, -2, 5, 2.6);
 
     // Torso / Jacket with crisp outline & inner shirt
     ctx.fillStyle = palette.jacket;
