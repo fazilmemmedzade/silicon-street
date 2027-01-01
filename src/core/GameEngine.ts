@@ -4114,6 +4114,10 @@ export class GameEngine {
       allowedSkins.add('og_rose');
       allowedThemes.add('og_rose_hq');
     }
+    if ((this.player.rtx5090EventCount ?? 0) >= RTX_5090_TARGET_COUNT) {
+      allowedSkins.add(RTX_5090_SKIN_ID);
+      allowedThemes.add(RTX_5090_THEME_ID);
+    }
 
     for (const id of allowedSkins) {
       if (!cos.ownedSkins.includes(id)) cos.ownedSkins.push(id);
