@@ -786,7 +786,7 @@ export class SpriteAtlas {
       ctx.fillStyle = '#76b900';
       ctx.fillRect(-5.6, -20.4 - bob, 11.2, 0.8);
       if (dir === 'up') {
-        // Back: subtle X-frame heatsink lines + exact NVIDIA Path2D logo + silver 5090
+        // Back: subtle X-frame heatsink lines + centered exact NVIDIA Path2D logo (no text)
         ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
         ctx.lineWidth = 0.7;
         ctx.beginPath();
@@ -796,8 +796,8 @@ export class SpriteAtlas {
         ctx.lineTo(-6.5, -9.5 - bob);
         ctx.stroke();
         ctx.save();
-        ctx.translate(-3.4, -19.1 - bob);
-        ctx.scale(0.28, 0.28);
+        ctx.translate(-3.9, -18.2 - bob);
+        ctx.scale(0.32, 0.32);
         ctx.fillStyle = '#76b900';
         ctx.fill(
           new Path2D(
@@ -805,11 +805,6 @@ export class SpriteAtlas {
           )
         );
         ctx.restore();
-        ctx.fillStyle = '#e2e8f0';
-        ctx.font = '800 4.3px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('5090', 0, -11.4 - bob);
       } else {
         // Front: center titanium zipper + left exact NVIDIA Path2D logo + right 5090 badge
         ctx.fillStyle = '#64748b';
