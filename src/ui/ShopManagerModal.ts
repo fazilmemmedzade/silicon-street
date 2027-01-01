@@ -801,7 +801,7 @@ export function renderNavigationModal(
   container: HTMLElement,
   ownPlot: ShopPlot | undefined,
   activeLabel: string | null,
-  onPick: (dest: 'WHOLESALE' | 'OWN_SHOP' | 'BACK_ALLEY' | 'PARK' | 'CLEAR') => void
+  onPick: (dest: 'WHOLESALE' | 'BANK' | 'OWN_SHOP' | 'BACK_ALLEY' | 'PARK' | 'CLEAR') => void
 ): void {
   container.innerHTML = `
     <div class="box" style="display:flex;flex-direction:column;gap:8px;">
@@ -809,6 +809,10 @@ export function renderNavigationModal(
       <button class="btn-primary" data-nav="WHOLESALE" style="text-align:left;padding:10px 12px;">
         <strong>Topdan Anbar</strong>
         <div style="font-size:11px;font-weight:400;opacity:0.9;">Termopasta, kondensator, MOSFET və təzə detallar</div>
+      </button>
+      <button data-nav="BANK" style="text-align:left;padding:10px 12px;border-color:#f59e0b;">
+        <strong>Bank</strong>
+        <div style="font-size:11px;font-weight:400;color:var(--text-secondary);">Oyunçulara pul göndər və 0% faizlə pul al</div>
       </button>
       <button data-nav="OWN_SHOP" style="text-align:left;padding:10px 12px;">
         <strong>${ownPlot ? escapeHtml(censorProfanity(ownPlot.branchName)) : 'Öz Dükanın'}</strong>
@@ -831,7 +835,7 @@ export function renderNavigationModal(
   `;
   container.querySelectorAll<HTMLButtonElement>('[data-nav]').forEach((b) => {
     b.addEventListener('click', () =>
-      onPick(b.dataset.nav as 'WHOLESALE' | 'OWN_SHOP' | 'BACK_ALLEY' | 'PARK' | 'CLEAR')
+      onPick(b.dataset.nav as 'WHOLESALE' | 'BANK' | 'OWN_SHOP' | 'BACK_ALLEY' | 'PARK' | 'CLEAR')
     );
   });
 }

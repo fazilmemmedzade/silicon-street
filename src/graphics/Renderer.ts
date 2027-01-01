@@ -1453,13 +1453,12 @@ export class WorldRenderer {
   }
 
   private drawWholesaleInterior(ctx: CanvasRenderingContext2D, state: RenderContextState, tags: ScreenTag[]): void {
-    const ws = MAP_ZONES[0];
-    for (let rx = ws.x + 2; rx < ws.x + ws.w - 2; rx += 2) {
-      this.drawHiSprite(ctx, this.atlas.furniture.STORAGE_CABINET, rx * TILE_SIZE, (ws.y + 2) * TILE_SIZE);
-      this.drawHiSprite(ctx, this.atlas.furniture.STORAGE_CABINET, rx * TILE_SIZE, (ws.y + ws.h - 2) * TILE_SIZE);
-    }
+    const ws = MAP_ZONES.find((z) => z.id === 'WHOLESALE')!;
     const deskX = ws.x + Math.floor(ws.w / 2);
     const deskY = ws.y + Math.floor(ws.h / 2) + 1;
+    // Side storage cabinets kept clear of door and center desk
+    this.drawHiSprite(ctx, this.atlas.furniture.STORAGE_CABINET, (ws.x + 1) * TILE_SIZE, (ws.y + 5) * TILE_SIZE);
+    this.drawHiSprite(ctx, this.atlas.furniture.STORAGE_CABINET, (ws.x + ws.w - 2) * TILE_SIZE, (ws.y + 5) * TILE_SIZE);
     this.drawHiSprite(ctx, this.atlas.furniture.CASH_COUNTER, deskX * TILE_SIZE, deskY * TILE_SIZE);
     if (Math.hypot(state.player.x - (deskX + 0.5) * TILE_SIZE, state.player.y - (deskY + 0.5) * TILE_SIZE) < 220) {
       tags.push({
@@ -1473,10 +1472,38 @@ export class WorldRenderer {
     tags.push({
       wx: (ws.x + ws.w / 2) * TILE_SIZE,
       wy: ws.y * TILE_SIZE - 8,
-      text: 'TOPDAN ANBAR',
+      text: 'TOPDAN',
       accent: '#38bdf8',
       size: 'sign',
     });
+
+    const bank = MAP_ZONES.find((z) => z.id === 'BANK');
+    if (bank) {
+      const bDeskX = bank.x + Math.floor(bank.w / 2);
+      const bDeskY = bank.y + Math.floor(bank.h / 2) + 1;
+      // Subtle warm gold floor trim inside Bank
+      ctx.save();
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.12)';
+      ctx.fillRect((bank.x + 1) * TILE_SIZE, (bank.y + 1) * TILE_SIZE, (bank.w - 2) * TILE_SIZE, (bank.h - 2) * TILE_SIZE);
+      ctx.restore();
+      this.drawHiSprite(ctx, this.atlas.furniture.CASH_COUNTER, bDeskX * TILE_SIZE, bDeskY * TILE_SIZE);
+      if (Math.hypot(state.player.x - (bDeskX + 0.5) * TILE_SIZE, state.player.y - (bDeskY + 0.5) * TILE_SIZE) < 220) {
+        tags.push({
+          wx: (bDeskX + 0.5) * TILE_SIZE,
+          wy: (bDeskY - 0.15) * TILE_SIZE,
+          text: 'Kassa',
+          accent: '#f59e0b',
+          size: 'sm',
+        });
+      }
+      tags.push({
+        wx: (bank.x + bank.w / 2) * TILE_SIZE,
+        wy: bank.y * TILE_SIZE - 8,
+        text: 'BANK',
+        accent: '#f59e0b',
+        size: 'sign',
+      });
+    }
   }
 
   private drawProps(
@@ -3229,6 +3256,12 @@ export class WorldRenderer {
     const ws = MAP_ZONES.find((z) => z.id === 'WHOLESALE')!;
     ctx.fillStyle = '#38bdf8';
     ctx.fillRect(ws.x * TILE_SIZE * sx, ws.y * TILE_SIZE * sy, ws.w * TILE_SIZE * sx, ws.h * TILE_SIZE * sy);
+
+    const bank = MAP_ZONES.find((z) => z.id === 'BANK');
+    if (bank) {
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(bank.x * TILE_SIZE * sx, bank.y * TILE_SIZE * sy, bank.w * TILE_SIZE * sx, bank.h * TILE_SIZE * sy);
+    }
 
     const alley = MAP_ZONES.find((z) => z.id === 'BACK_ALLEY');
     if (alley && state.shadyActive) {

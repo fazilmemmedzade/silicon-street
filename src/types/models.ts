@@ -406,6 +406,9 @@ export interface PlayerState {
   dailyCalloutsDone?: number;
   cosmetics?: PlayerCosmetics;
   rtx5090EventCount?: number;
+  bankLoanBalance?: number;
+  claimedTransferIds?: string[];
+  bankHistory?: BankTransferRecord[];
   economyNotice?: {
     version: string;
     title?: string;
@@ -437,6 +440,7 @@ export type InteractTargetType =
   | 'RIVAL_SHELF'
   | 'PLOT_SIGN'
   | 'WHOLESALE_DESK'
+  | 'BANK_DESK'
   | 'CUSTOMS_TRUCK'
   | 'SHADY_DEALER'
   | 'PARK_ATTRACTION'
@@ -488,7 +492,7 @@ export interface NetworkStatus {
 }
 
 export interface MapZone {
-  id: 'WHOLESALE' | 'CUSTOMS' | 'BACK_ALLEY' | 'PARK';
+  id: 'WHOLESALE' | 'BANK' | 'CUSTOMS' | 'BACK_ALLEY' | 'PARK';
   title: string;
   x: number;
   y: number;
@@ -567,4 +571,33 @@ export interface GameIdeaEntry {
   bodyHtml: string;
   status: 'pending' | 'approved' | 'rejected';
   createdAt: string;
+}
+
+export type TransferKind = 'NORMAL' | 'DEBT' | 'GIFT';
+
+export interface MoneyTransferPayload {
+  id: string;
+  fromId: string;
+  fromName: string;
+  toId?: string;
+  toUsername: string;
+  amount: number;
+  kind?: TransferKind;
+  dueDate?: string;
+  note?: string;
+  timestamp: number;
+}
+
+export interface BankTransferRecord {
+  id: string;
+  direction: 'SENT' | 'RECEIVED';
+  peerName: string;
+  amount: number;
+  kind?: TransferKind;
+  dueDate?: string;
+  settled?: boolean;
+  warnedSoon?: boolean;
+  penalized?: boolean;
+  note?: string;
+  timestamp: number;
 }

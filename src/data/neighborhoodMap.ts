@@ -90,7 +90,8 @@ export function sampleCubicBezier(
 }
 
 export const MAP_ZONES: MapZone[] = [
-  { id: 'WHOLESALE', title: 'Topdan Anbar', x: 3, y: 43, w: 10, h: 7, doorTileX: 7, doorTileY: 43 },
+  { id: 'WHOLESALE', title: 'Topdan Anbar', x: 3, y: 43, w: 5, h: 7, doorTileX: 5, doorTileY: 43 },
+  { id: 'BANK', title: 'Bank', x: 8, y: 43, w: 5, h: 7, doorTileX: 10, doorTileY: 43 },
   { id: 'CUSTOMS', title: 'Gömrük Meydanı', x: 47, y: 12, w: 18, h: 10 },
   { id: 'BACK_ALLEY', title: 'Arxa Küçə (20:00+)', x: 23, y: 50, w: 10, h: 7 },
   { id: 'PARK', title: 'Məhəllə Parkı', x: 47, y: 29, w: 9, h: 8 },
@@ -1478,24 +1479,27 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
   const ba = MAP_ZONES.find((z) => z.id === 'BACK_ALLEY')!;
   fillRect(ba.x, ba.y, ba.w, ba.h, 10);
 
-  // Wholesale Depot building (swapped to old Back Alley spot x=3..12, y=43..49, north door)
-  const ws = MAP_ZONES[0];
-  fillRect(ws.x, ws.y, ws.w, ws.h, 8);
-  for (let ry = ws.y; ry < ws.y + ws.h; ry++) {
-    for (let rx = ws.x; rx < ws.x + ws.w; rx++) {
-      const border = ry === ws.y || ry === ws.y + ws.h - 1 || rx === ws.x || rx === ws.x + ws.w - 1;
-      if (border) {
-        tiles[ry][rx] = 3;
-        solid[ry][rx] = true;
+  // Wholesale Depot & Bank buildings side-by-side (x=3..7 and x=8..12, y=43..49, north doors)
+  for (const zoneId of ['WHOLESALE', 'BANK'] as const) {
+    const z = MAP_ZONES.find((m) => m.id === zoneId);
+    if (!z) continue;
+    fillRect(z.x, z.y, z.w, z.h, 8);
+    for (let ry = z.y; ry < z.y + z.h; ry++) {
+      for (let rx = z.x; rx < z.x + z.w; rx++) {
+        const border = ry === z.y || ry === z.y + z.h - 1 || rx === z.x || rx === z.x + z.w - 1;
+        if (border) {
+          tiles[ry][rx] = 3;
+          solid[ry][rx] = true;
+        }
       }
     }
-  }
-  tiles[ws.doorTileY!][ws.doorTileX!] = 6;
-  solid[ws.doorTileY!][ws.doorTileX!] = false;
-  for (const wx of [ws.doorTileX! - 2, ws.doorTileX! - 1, ws.doorTileX! + 1, ws.doorTileX! + 2]) {
-    if (wx > ws.x && wx < ws.x + ws.w - 1) {
-      tiles[ws.y][wx] = 5;
-      solid[ws.y][wx] = true;
+    tiles[z.doorTileY!][z.doorTileX!] = 6;
+    solid[z.doorTileY!][z.doorTileX!] = false;
+    for (const wx of [z.doorTileX! - 1, z.doorTileX! + 1]) {
+      if (wx > z.x && wx < z.x + z.w - 1) {
+        tiles[z.y][wx] = 5;
+        solid[z.y][wx] = true;
+      }
     }
   }
 
