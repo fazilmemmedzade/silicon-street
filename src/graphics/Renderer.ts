@@ -2377,48 +2377,75 @@ export class WorldRenderer {
           ctx.fillRect(cx - 10, cy + 3, 3.5, 3);
           ctx.fillRect(cx + 6.5, cy + 3, 3.5, 3);
         } else if (plot.themeId === 'nvidia_5090_hq') {
+          // Realistic RTX 5090 Founders Edition architectural roof (brushed titanium + dual axial fan skylights + NVIDIA mark + RTX 5090)
           const cx = px + pw / 2;
           const cy = roofY + roofH / 2 + 2;
-          ctx.fillStyle = '#0b120c';
+          ctx.fillStyle = '#1c2026';
           ctx.fillRect(px + 6, roofY + 6, pw - 12, roofH - 12);
-          ctx.fillStyle = '#0f1a11';
-          ctx.fillRect(px + 14, roofY + 12, pw - 28, roofH - 24);
-          ctx.strokeStyle = '#76b900';
-          ctx.lineWidth = 2.2;
-          ctx.strokeRect(px + 10, roofY + 10, pw - 20, roofH - 20);
-          // Corner neon green accents
+          ctx.fillStyle = '#14181e';
+          this.roundRectPath(ctx, px + 11, roofY + 10, pw - 22, roofH - 20, 8);
+          ctx.fill();
+          ctx.strokeStyle = '#94a3b8';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+          // Subtle precision NVIDIA green LED strips along top/bottom bevels
           ctx.fillStyle = '#76b900';
-          ctx.fillRect(px + 8, roofY + 8, 8, 8);
-          ctx.fillRect(px + pw - 16, roofY + 8, 8, 8);
-          ctx.fillRect(px + 8, roofY + roofH - 16, 8, 8);
-          ctx.fillRect(px + pw - 16, roofY + roofH - 16, 8, 8);
-          // Left NVIDIA green emblem box
-          const logoX = cx - 42;
-          const logoY = cy - 13;
+          ctx.fillRect(px + 24, roofY + 12, pw - 48, 1.8);
+          ctx.fillRect(px + 24, roofY + roofH - 13.8, pw - 48, 1.8);
+          // Dual Founders Edition axial fan skylights (left & right)
+          const fanOffsets = [-pw * 0.28, pw * 0.28];
+          for (const dx of fanOffsets) {
+            const fx = cx + dx;
+            ctx.fillStyle = '#0f1217';
+            ctx.beginPath();
+            ctx.arc(fx, cy, 17, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#64748b';
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.32)';
+            ctx.lineWidth = 1;
+            for (let b = 0; b < 6; b++) {
+              const ang = (b * Math.PI) / 3 + 0.2;
+              ctx.beginPath();
+              ctx.moveTo(fx + Math.cos(ang) * 4.5, cy + Math.sin(ang) * 4.5);
+              ctx.lineTo(fx + Math.cos(ang + 0.35) * 14.5, cy + Math.sin(ang + 0.35) * 14.5);
+              ctx.stroke();
+            }
+            ctx.fillStyle = '#272d36';
+            ctx.beginPath();
+            ctx.arc(fx, cy, 4.8, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 0.9;
+            ctx.stroke();
+          }
+          // Center titanium X-bridge plate
+          ctx.fillStyle = '#21262e';
+          this.roundRectPath(ctx, cx - 32, cy - 22, 64, 44, 5);
+          ctx.fill();
+          ctx.strokeStyle = '#64748b';
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+          // Crisp NVIDIA emerald green emblem above text
           ctx.fillStyle = '#76b900';
-          this.roundRectPath(ctx, logoX, logoY, 28, 26, 5);
-          ctx.fill();
-          ctx.fillStyle = '#0b1208';
           ctx.beginPath();
-          ctx.ellipse(logoX + 14, logoY + 13, 10, 6.2, 0, 0, Math.PI * 2);
+          ctx.ellipse(cx, cy - 7, 11, 6.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#14181e';
+          ctx.beginPath();
+          ctx.ellipse(cx + 1.2, cy - 7, 6.5, 3.3, 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.fillStyle = '#76b900';
           ctx.beginPath();
-          ctx.ellipse(logoX + 15.5, logoY + 13, 5.8, 3.4, 0, 0, Math.PI * 2);
+          ctx.ellipse(cx + 2, cy - 7, 3.2, 1.7, 0, 0, Math.PI * 2);
           ctx.fill();
-          ctx.fillStyle = '#0b1208';
-          ctx.beginPath();
-          ctx.ellipse(logoX + 16, logoY + 13, 2.4, 1.5, 0, 0, Math.PI * 2);
-          ctx.fill();
-          // Right bold 5090 text
-          ctx.fillStyle = '#a3e635';
-          ctx.font = '900 18px monospace';
-          ctx.textAlign = 'left';
+          // Sharp metallic silver RTX 5090 typography
+          ctx.fillStyle = '#f1f5f9';
+          ctx.font = '900 11px sans-serif';
+          ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText('5090', cx - 6, cy - 1);
-          ctx.fillStyle = '#d9f99d';
-          ctx.font = '700 7px sans-serif';
-          ctx.fillText('RTX EDITION', cx - 5, cy + 12);
+          ctx.fillText('RTX 5090', cx, cy + 10);
         } else if (plot.themeId === 'emerald_palace') {
           const cx = px + pw / 2;
           const cy = roofY + roofH / 2 + 2;

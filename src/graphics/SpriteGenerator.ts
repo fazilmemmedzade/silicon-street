@@ -775,28 +775,47 @@ export class SpriteAtlas {
         ctx.fillRect(5.2, -19.3 - bob, 3.4, 0.8);
       }
     } else if (badgeKind === 'NVIDIA_5090') {
-      // Carbon jacket with glowing NVIDIA green stripes, NVIDIA eye emblem & crisp 5090 text
-      ctx.fillStyle = '#0d140e';
+      // Realistic matte-charcoal Founders Edition tech jacket with titanium panels & subtle NVIDIA green trim
+      ctx.fillStyle = '#1c2026';
       ctx.fillRect(-7.6, -20.5 - bob, 15.2, 12.2);
+      // Brushed titanium shoulder panels
+      ctx.fillStyle = '#363d47';
+      ctx.fillRect(-7.6, -20.5 - bob, 3.4, 2.6);
+      ctx.fillRect(4.2, -20.5 - bob, 3.4, 2.6);
+      // Thin NVIDIA green collar/hem precision line
       ctx.fillStyle = '#76b900';
-      ctx.fillRect(-7.6, -20.5 - bob, 1.4, 12.2);
-      ctx.fillRect(6.2, -20.5 - bob, 1.4, 12.2);
-      ctx.fillRect(-5.2, -19.5 - bob, 10.4, 3.8);
-      // Simplified NVIDIA eye mark inside green bar
-      ctx.fillStyle = '#0b1208';
-      ctx.beginPath();
-      ctx.ellipse(0, -17.6 - bob, 3.2, 1.2, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#76b900';
-      ctx.beginPath();
-      ctx.ellipse(0.4, -17.6 - bob, 1.6, 0.65, 0, 0, Math.PI * 2);
-      ctx.fill();
-      // Crisp 5090 text on chest & back
-      ctx.fillStyle = '#a3e635';
-      ctx.font = '900 4.6px monospace';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('5090', 0, -12.3 - bob);
+      ctx.fillRect(-5.6, -20.4 - bob, 11.2, 0.8);
+      if (dir === 'up') {
+        // Back: subtle X-frame heatsink lines + crisp green emblem + silver 5090
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+        ctx.lineWidth = 0.7;
+        ctx.beginPath();
+        ctx.moveTo(-6.5, -19.5 - bob);
+        ctx.lineTo(6.5, -9.5 - bob);
+        ctx.moveTo(6.5, -19.5 - bob);
+        ctx.lineTo(-6.5, -9.5 - bob);
+        ctx.stroke();
+        ctx.fillStyle = '#76b900';
+        ctx.fillRect(-2.6, -18.2 - bob, 5.2, 2.8);
+        ctx.fillStyle = '#14181e';
+        ctx.fillRect(-1.2, -17.3 - bob, 2.4, 1);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = '800 4.3px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('5090', 0, -11.8 - bob);
+      } else {
+        // Front: center titanium zipper + left green NVIDIA mark + right 5090 badge
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(-0.35, -19.5 - bob, 0.7, 10.8);
+        ctx.fillStyle = '#76b900';
+        ctx.fillRect(-5.6, -17.4 - bob, 3.4, 2.2);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = '800 3.9px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('5090', 3.4, -15.6 - bob);
+      }
     } else if (badgeKind === 'GITHUB') {
       // Crisp black-and-white shoulder trim + Octocat emblem
       ctx.fillStyle = '#f0f6fc';
