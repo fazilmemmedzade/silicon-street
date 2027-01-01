@@ -660,6 +660,10 @@ export class GameEngine {
         this.networkStatus = status;
         this.updateHud();
       },
+      onStaleSave: () => {
+        soundEngine.errorBuzz();
+        this.toast('Hesab başqa cihaz/tabda yenilənib! Dəyişiklikləri qorumaq üçün səhifəni yenilə.', 'danger');
+      },
     });
     this.networkStatus = this.supabase.getStatus();
 
@@ -945,6 +949,7 @@ export class GameEngine {
     const snap =
       auth.saveJson ??
       (localSnap && localSnap.player.id === auth.accountId ? localSnap : null);
+    this.supabase.setCloudSaveRev(auth.saveJson?._rev ?? 0);
 
     if (snap && snap.player) {
       this.player = snap.player;

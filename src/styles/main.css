@@ -2441,7 +2441,19 @@ select {
   .modal-body button {
     max-width: 100%;
     white-space: normal;
-    word-break: break-word;
+    word-break: normal;
+  }
+  .data-table button,
+  .table-actions button {
+    white-space: nowrap !important;
+    word-break: normal !important;
+    flex-shrink: 0;
+  }
+  .table-actions {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 5px;
+    align-items: center;
   }
   #modal-close {
     width: 34px;
@@ -3897,6 +3909,13 @@ select {
 @media (max-width: 600px) {
   .rtx5090-store-banner {
     flex-wrap: wrap;
+    padding: 10px;
+    gap: 8px;
+  }
+  .rtx5090-banner-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
   }
   .rtx5090-banner-btn {
     width: 100%;

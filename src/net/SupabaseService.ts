@@ -80,6 +80,7 @@ export interface SupabaseCallbacks {
   onListingRemoved: (listingId: string, ownerId?: string, buyerId?: string) => void;
   onListingsSynced?: (listings: PublicListing[]) => void;
   onPlayerRenamed?: (ev: { accountId: string; oldUsername: string; newUsername: string }) => void;
+  onStaleSave?: () => void;
   onStatusChange: (status: NetworkStatus) => void;
 }
 
@@ -133,6 +134,8 @@ export class SupabaseService {
   private remoteMap = new Map<string, RemotePlayerState>();
   private lastBroadcastAt = 0;
   private lastCloudSaveAt = 0;
+  private cloudSaveRev = 0;
+  private staleSaveBlocked = false;
   private serverClockOffsetMs = 0;
   private sessionToken: string | null = null;
   private callbacks: SupabaseCallbacks;
@@ -620,18 +623,41 @@ export class SupabaseService {
       .slice(0, limit);
   }
 
+  public setCloudSaveRev(rev?: number): void {
+    this.cloudSaveRev = typeof rev === 'number' && Number.isFinite(rev) && rev >= 0 ? Math.floor(rev) : 0;
+    this.staleSaveBlocked = false;
+  }
+
   public async saveCloudState(snapshot: GameSnapshot, force = false): Promise<void> {
     const token = this.sessionToken;
-    if (!token) return;
+    if (!token || this.staleSaveBlocked) return;
     const now = Date.now();
     if (!force && now - this.lastCloudSaveAt < 7000) return;
     this.lastCloudSaveAt = now;
 
+    const payload: GameSnapshot = {
+      ...snapshot,
+      _rev: this.cloudSaveRev,
+    };
+
     const client = this.ensureClient();
     if (client && !token.startsWith('local:')) {
-      await client
-        .rpc('save_account_state', { p_token: token, p_save_json: snapshot })
-        .then(() => undefined, () => undefined);
+      try {
+        const { data, error } = await client.rpc('save_account_state', {
+          p_token: token,
+          p_save_json: payload,
+        });
+        if (!error) {
+          if (data === true) {
+            this.cloudSaveRev += 1;
+          } else if (data === false) {
+            this.staleSaveBlocked = true;
+            this.callbacks.onStaleSave?.();
+          }
+        }
+      } catch {
+        // ignore transient network failure
+      }
       return;
     }
 
@@ -640,7 +666,7 @@ export class SupabaseService {
       const list = readLocalAccounts();
       const acc = list.find((a) => a.id === id);
       if (acc) {
-        acc.saveJson = snapshot;
+        acc.saveJson = payload;
         writeLocalAccounts(list);
       }
     }

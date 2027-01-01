@@ -462,6 +462,7 @@ export interface InteractTarget {
 
 export interface GameSnapshot {
   version: number;
+  _rev?: number;
   savedAt: number;
   day: number;
   gameMinutes: number; // 480 = 08:00, 1380 = 23:00
