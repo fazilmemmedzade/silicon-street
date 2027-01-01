@@ -777,14 +777,14 @@ export class SpriteAtlas {
     } else if (badgeKind === 'NVIDIA_5090') {
       // Realistic matte-charcoal Founders Edition tech jacket with titanium panels & subtle NVIDIA green trim
       ctx.fillStyle = '#1c2026';
-      ctx.fillRect(-7.6, -20.5 - bob, 15.2, 12.2);
+      ctx.fillRect(-7.5, -20.1 - bob, 15, 11.9);
       // Brushed titanium shoulder panels
       ctx.fillStyle = '#363d47';
-      ctx.fillRect(-7.6, -20.5 - bob, 3.4, 2.6);
-      ctx.fillRect(4.2, -20.5 - bob, 3.4, 2.6);
+      ctx.fillRect(-7.5, -20.1 - bob, 3.4, 2.5);
+      ctx.fillRect(4.1, -20.1 - bob, 3.4, 2.5);
       // Thin NVIDIA green collar/hem precision line
       ctx.fillStyle = '#76b900';
-      ctx.fillRect(-5.6, -20.4 - bob, 11.2, 0.8);
+      ctx.fillRect(-5.6, -20.0 - bob, 11.2, 0.8);
       if (dir === 'up') {
         // Back: subtle X-frame heatsink lines + centered exact NVIDIA Path2D logo (no text)
         ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
@@ -1025,7 +1025,9 @@ export class SpriteAtlas {
         ? '#ffbe2e'
         : badgeKind === 'VIZIER'
           ? '#cbd5e1'
-          : badgeKind === 'GITHUB'
+          : badgeKind === 'NVIDIA_5090'
+            ? '#76b900'
+            : badgeKind === 'GITHUB'
             ? '#f0f6fc'
             : badgeKind === 'WINTER'
               ? '#7dd3fc'

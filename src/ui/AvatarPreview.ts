@@ -380,34 +380,39 @@ export function renderSkinMiniPreviewHtml(
       <rect x="46.5" y="45.2" width="5.5" height="2.6" fill="#3a414c"/>
       <rect x="46.5" y="47.2" width="5.5" height="0.9" fill="#76b900"/>
     `;
-    headgear = `
-      <path d="M20.5 18 C20.5 12 24 10.5 32 10.5 C40 10.5 43.5 12 43.5 18 L43 19.5 L21 19.5 Z" fill="#17191d"/>
-      <path d="M23 13 C27 11.5 35 11.5 40 13.5" fill="none" stroke="#374151" stroke-width="1.2" stroke-linecap="round"/>
-      ${!back ? `<rect x="42.5" y="22.5" width="2.2" height="4.2" rx="0.8" fill="#2d333b"/><rect x="43.1" y="23.8" width="1" height="1.6" fill="#76b900"/>` : ''}
-    `;
+    headgear = back
+      ? `
+        <path d="M20.5 19 C20.5 12 24 10.5 32 10.5 C40 10.5 43.5 12 43.5 19 L43.2 29.5 C43.2 30.8 41.8 31.2 39.5 31.2 L24.5 31.2 C22.2 31.2 20.8 30.8 20.8 29.5 Z" fill="#17191d"/>
+        <path d="M23 13 C27 11.5 35 11.5 40 13.5" fill="none" stroke="#374151" stroke-width="1.2" stroke-linecap="round"/>
+      `
+      : `
+        <path d="M20.5 18 C20.5 12 24 10.5 32 10.5 C40 10.5 43.5 12 43.5 18 L43 19.8 L21 19.8 Z" fill="#17191d"/>
+        <path d="M23 13 C27 11.5 35 11.5 40 13.5" fill="none" stroke="#374151" stroke-width="1.2" stroke-linecap="round"/>
+        <rect x="42.5" y="22.5" width="2.2" height="4.2" rx="0.8" fill="#2d333b"/><rect x="43.1" y="23.8" width="1" height="1.6" fill="#76b900"/>
+      `;
     if (back) {
       torsoDetail = `
-        <rect x="17" y="32" width="30" height="21" rx="2" fill="#1c2026" stroke="#475569" stroke-width="0.9"/>
-        <path d="M18 33 L26 42.5 L18 52 M46 33 L38 42.5 L46 52" fill="none" stroke="#64748b" stroke-width="1.2" opacity="0.65"/>
-        <line x1="17.5" y1="32.6" x2="46.5" y2="32.6" stroke="#76b900" stroke-width="1.1"/>
-        <g transform="translate(23.5 36.2) scale(0.72)">
+        <rect x="17" y="33.2" width="30" height="19.8" rx="2" fill="#1c2026" stroke="#475569" stroke-width="0.9"/>
+        <path d="M18 34.5 L26 43 L18 51.5 M46 34.5 L38 43 L46 51.5" fill="none" stroke="#64748b" stroke-width="1.2" opacity="0.65"/>
+        <line x1="17.5" y1="33.6" x2="46.5" y2="33.6" stroke="#76b900" stroke-width="1.1"/>
+        <g transform="translate(23.5 37.2) scale(0.72)">
           <path d="M9.05 9.15V7.55c.14-.01.28-.02.43-.02 3.98-.12 6.59 3.41 6.59 3.41s-2.82 3.91-5.84 3.91c-.44 0-.83-.07-1.18-.2v-4.26c1.56.19 1.87.87 2.81 2.43l2.08-1.75s-1.52-1.99-4.08-1.99c-.28 0-.55.02-.81.07zm0-5.15v2.4c.14-.01.28-.02.43-.03 5.53-.19 9.14 4.53 9.14 4.53s-4.14 5.04-8.46 5.04c-.39 0-.76-.04-1.11-.1v1.48c.3.04.61.06.93.06 4.02 0 6.92-2.05 9.74-4.48.47.37 2.38 1.29 2.77 1.69-2.68 2.25-8.92 4.06-12.46 4.06-.34 0-.67-.02-.95-.05v2.07H23V4H9.05zm0 10.65v1.29C5.3 15.27 4.26 11.4 4.26 11.4s1.8-1.99 4.79-2.25v1.24c-1.56-.19-2.79 1.29-2.79 1.29s.69 2.47 2.79 2.97zM2.69 11.24s2.22-3.27 6.36-3.69V6.4C4.48 6.77 1 10.89 1 10.89s2.12 6.13 8.05 6.69v-1.22c-4.38-.55-6.36-5.12-6.36-5.12z" fill="#76b900"/>
         </g>
       `;
     } else {
       torsoDetail = `
-        <rect x="17" y="32" width="30" height="21" rx="2" fill="#1c2026"/>
-        <rect x="17" y="32" width="6.5" height="4.2" rx="1" fill="#323842"/>
-        <rect x="40.5" y="32" width="6.5" height="4.2" rx="1" fill="#323842"/>
-        <polygon points="24,32 32,39 40,32" fill="#2b313a"/>
-        <line x1="24" y1="32" x2="32" y2="39.5" stroke="#76b900" stroke-width="1"/>
-        <line x1="40" y1="32" x2="32" y2="39.5" stroke="#76b900" stroke-width="1"/>
-        <line x1="32" y1="39.5" x2="32" y2="52.5" stroke="#64748b" stroke-width="1"/>
-        <g transform="translate(19.2 38.2) scale(0.38)">
+        <rect x="17" y="33.2" width="30" height="19.8" rx="2" fill="#1c2026"/>
+        <rect x="17" y="33.2" width="6.5" height="4" rx="1" fill="#323842"/>
+        <rect x="40.5" y="33.2" width="6.5" height="4" rx="1" fill="#323842"/>
+        <polygon points="24,33.2 32,40 40,33.2" fill="#2b313a"/>
+        <line x1="24" y1="33.2" x2="32" y2="40.2" stroke="#76b900" stroke-width="1"/>
+        <line x1="40" y1="33.2" x2="32" y2="40.2" stroke="#76b900" stroke-width="1"/>
+        <line x1="32" y1="40.2" x2="32" y2="52.5" stroke="#64748b" stroke-width="1"/>
+        <g transform="translate(19.2 39.2) scale(0.38)">
           <path d="M9.05 9.15V7.55c.14-.01.28-.02.43-.02 3.98-.12 6.59 3.41 6.59 3.41s-2.82 3.91-5.84 3.91c-.44 0-.83-.07-1.18-.2v-4.26c1.56.19 1.87.87 2.81 2.43l2.08-1.75s-1.52-1.99-4.08-1.99c-.28 0-.55.02-.81.07zm0-5.15v2.4c.14-.01.28-.02.43-.03 5.53-.19 9.14 4.53 9.14 4.53s-4.14 5.04-8.46 5.04c-.39 0-.76-.04-1.11-.1v1.48c.3.04.61.06.93.06 4.02 0 6.92-2.05 9.74-4.48.47.37 2.38 1.29 2.77 1.69-2.68 2.25-8.92 4.06-12.46 4.06-.34 0-.67-.02-.95-.05v2.07H23V4H9.05zm0 10.65v1.29C5.3 15.27 4.26 11.4 4.26 11.4s1.8-1.99 4.79-2.25v1.24c-1.56-.19-2.79 1.29-2.79 1.29s.69 2.47 2.79 2.97zM2.69 11.24s2.22-3.27 6.36-3.69V6.4C4.48 6.77 1 10.89 1 10.89s2.12 6.13 8.05 6.69v-1.22c-4.38-.55-6.36-5.12-6.36-5.12z" fill="#76b900"/>
         </g>
-        <rect x="33.8" y="40.4" width="11.6" height="5.4" rx="1.2" fill="#262c34" stroke="#64748b" stroke-width="0.6"/>
-        <text x="39.6" y="44.6" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="4.3" font-weight="800" fill="#e2e8f0" letter-spacing="0.2">5090</text>
+        <rect x="33.8" y="41.2" width="11.6" height="5.4" rx="1.2" fill="#262c34" stroke="#64748b" stroke-width="0.6"/>
+        <text x="39.6" y="45.4" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="4.3" font-weight="800" fill="#e2e8f0" letter-spacing="0.2">5090</text>
         <rect x="17.5" y="50.5" width="29" height="1.4" fill="#374151"/>
       `;
     }
