@@ -6,9 +6,12 @@ export const LIGHTBULB_SVG = `<svg width="16" height="16" viewBox="0 0 16 16" fi
 
 export const VIZIER_CROWN_SVG = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 13V4.5l3.2 3L8 2l2.8 5.5L14 4.5V13H2z" fill="#e2e8f0" stroke="#475569" stroke-width="0.9"/><rect x="6.8" y="8.8" width="2.4" height="2.4" fill="#38bdf8"/><rect x="3.5" y="9.3" width="1.7" height="1.7" fill="#93c5fd"/><rect x="10.8" y="9.3" width="1.7" height="1.7" fill="#93c5fd"/></svg>`;
 
+export const NVIDIA_LOGO_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="1" y="3" width="22" height="18" rx="4" fill="#76b900"/><path d="M12 6.2c3.8 0 6.8 2.2 8.2 5.4-1.4 3.2-4.4 5.4-8.2 5.4-2.5 0-4.7-1-6.2-2.6 1.2-1.8 3.5-3.1 6.2-3.1 1.7 0 3.2.6 4.2 1.5-.8 1.2-2.3 2-4.1 2-1.9 0-3.5-.9-4.3-2.2 1.1-.7 2.5-1.1 4-1.1 1.2 0 2.3.3 3.1.8-.3-1.4-1.7-2.5-3.5-2.5-2.4 0-4.4 1.4-5.4 3.4-.6-.5-1.1-1.1-1.5-1.8C6 8.3 8.8 6.2 12 6.2z" fill="#0b1208"/></svg>`;
+
 export function getSkinAccentColor(skin: PlayerSkinItem): string {
   if (skin.badgeKind === 'FOUNDER') return '#ffbe2e';
   if (skin.badgeKind === 'VIZIER') return '#93c5fd';
+  if (skin.badgeKind === 'NVIDIA_5090') return '#76b900';
   if (skin.badgeKind === 'GITHUB') return '#f0f6fc';
   if (skin.badgeKind === 'OG') return '#4fd1c5';
   if (skin.badgeKind === 'OG_ROSE') return '#f472b6';
@@ -36,6 +39,7 @@ export function getSkinAccentColor(skin: PlayerSkinItem): string {
 export function getThemeAccentColor(theme: ShopThemeItem): string {
   if (theme.badgeKind === 'FOUNDER') return '#ffbe2e';
   if (theme.badgeKind === 'VIZIER') return '#93c5fd';
+  if (theme.badgeKind === 'NVIDIA_5090') return '#76b900';
   if (theme.badgeKind === 'GITHUB') return '#f0f6fc';
   if (theme.badgeKind === 'OG') return '#4fd1c5';
   if (theme.badgeKind === 'OG_ROSE') return '#f472b6';
@@ -49,6 +53,7 @@ export function renderSkinHeadAvatarHtml(skinId?: string, size = 28): string {
   const p = skin.palette;
   const isFounder = skin.badgeKind === 'FOUNDER';
   const isVizier = skin.badgeKind === 'VIZIER';
+  const isNvidia = skin.badgeKind === 'NVIDIA_5090';
   const isGithub = skin.badgeKind === 'GITHUB';
   const isOgRose = skin.badgeKind === 'OG_ROSE';
   const isWinter = skin.badgeKind === 'WINTER';
@@ -61,7 +66,9 @@ export function renderSkinHeadAvatarHtml(skinId?: string, size = 28): string {
     ? '#260b10'
     : isVizier
       ? '#121d33'
-      : isGithub
+      : isNvidia
+        ? '#0a140b'
+        : isGithub
         ? '#0d1117'
         : isOgRose
           ? '#2d1423'
@@ -197,6 +204,14 @@ export function renderSkinHeadAvatarHtml(skinId?: string, size = 28): string {
     collarExtra = `<rect x="4" y="18" width="16" height="1.6" fill="#60a5fa"/>`;
   } else if (v === 'ARCTIC') {
     collarExtra = `<rect x="4" y="18" width="16" height="1.6" fill="#f8fafc"/>`;
+  } else if (isNvidia) {
+    headgear = `
+      <rect x="4" y="3.5" width="16" height="5.5" rx="1.6" fill="#0d140e" stroke="#76b900" stroke-width="0.9"/>
+      <rect x="6" y="5.2" width="12" height="2" rx="0.8" fill="#76b900"/>
+    `;
+    visorOverlay = `<rect x="6" y="10.2" width="12" height="3.2" rx="1.2" fill="#76b900" opacity="0.88"/>`;
+    collarExtra = `<rect x="3" y="18" width="18" height="2.2" fill="#76b900"/>`;
+    frameOverlay = `<rect x="1.5" y="1.5" width="21" height="21" fill="none" stroke="#76b900" stroke-width="1" opacity="0.65"/>`;
   } else if (isGithub) {
     frameOverlay = `<rect x="1.5" y="1.5" width="21" height="21" fill="none" stroke="#f0f6fc" stroke-width="0.9" opacity="0.4"/>`;
   }
@@ -231,6 +246,7 @@ export function renderSkinMiniPreviewHtml(
   const p = skin.palette;
   const isFounder = skin.badgeKind === 'FOUNDER';
   const isVizier = skin.badgeKind === 'VIZIER';
+  const isNvidia = skin.badgeKind === 'NVIDIA_5090';
   const isGithub = skin.badgeKind === 'GITHUB';
   const isOg = skin.badgeKind === 'OG';
   const isOgRose = skin.badgeKind === 'OG_ROSE';
@@ -248,6 +264,11 @@ export function renderSkinMiniPreviewHtml(
     aura = `
       <ellipse cx="32" cy="69" rx="22" ry="5.2" fill="rgba(147,197,253,0.2)"/>
       <ellipse cx="32" cy="69" rx="17.5" ry="4" fill="none" stroke="#cbd5e1" stroke-width="1.15" opacity="0.78"/>
+    `;
+  } else if (isNvidia) {
+    aura = `
+      <ellipse cx="32" cy="69" rx="22" ry="5.2" fill="rgba(118,185,0,0.26)"/>
+      <ellipse cx="32" cy="69" rx="17.5" ry="4" fill="none" stroke="#76b900" stroke-width="1.3" opacity="0.9"/>
     `;
   }
 
@@ -601,6 +622,16 @@ export function renderBranchBuildingPreviewSvg(
       <rect x="106.5" y="53" width="7" height="5.5" fill="#38bdf8"/>
       <rect x="97.5" y="54" width="4.5" height="4" fill="#93c5fd"/>
       <rect x="118" y="54" width="4.5" height="4" fill="#93c5fd"/>
+    `;
+  } else if (theme.id === 'nvidia_5090_hq') {
+    roofBase = '#0b120c';
+    roofFrame = '#76b900';
+    roofEmblem = `
+      <rect x="26" y="18" width="168" height="70" rx="6" fill="#0f1a11" stroke="#76b900" stroke-width="2.2"/>
+      <rect x="36" y="30" width="54" height="44" rx="8" fill="#76b900"/>
+      <path d="M63 39c9 0 16 5.2 19.5 13-3.5 7.8-10.5 13-19.5 13-6 0-11.2-2.4-14.8-6.2 2.9-4.3 8.4-7.4 14.8-7.4 4.1 0 7.7 1.4 10 3.6-1.9 2.9-5.5 4.8-9.8 4.8-4.5 0-8.4-2.2-10.3-5.3 2.6-1.7 6-2.6 9.6-2.6 2.9 0 5.5.7 7.4 1.9-.7-3.4-4.1-6-8.4-6-5.8 0-10.5 3.4-12.9 8.2-1.4-1.2-2.6-2.6-3.6-4.3C48.6 44 55.3 39 63 39z" fill="#0b1208"/>
+      <text x="142" y="61" text-anchor="middle" font-family="monospace" font-size="28" font-weight="900" fill="#a3e635" letter-spacing="1.5">5090</text>
+      <text x="142" y="76" text-anchor="middle" font-family="sans-serif" font-size="8.5" font-weight="800" fill="#d9f99d" letter-spacing="1.2">RTX EDITION</text>
     `;
   } else if (theme.id === 'volcanic_forge') {
     roofBase = '#140c0a';

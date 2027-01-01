@@ -1,4 +1,4 @@
-import { getSpec, getSpecsByCategory } from '../data/hardwareCatalog';
+import { getEffectivePartPrice, getSpec, getSpecsByCategory } from '../data/hardwareCatalog';
 import {
   AssembledPC,
   HardwareItem,
@@ -361,7 +361,7 @@ export function estimateAssembledPcSalePrice(
   for (const part of Object.values(parts)) {
     if (!part) continue;
     const sp = getSpec(part.specId);
-    partsMarketValue += Math.round(sp.basePrice * Math.max(1.0, multipliers[sp.category] ?? 1));
+    partsMarketValue += getEffectivePartPrice(sp, multipliers);
   }
   const mult =
     benchmarkScore >= 240
@@ -439,7 +439,7 @@ export function planUltimateBuild(
       missingToBuy.push({
         category: cat,
         spec,
-        price: Math.round(spec.basePrice * Math.max(1.0, multipliers[spec.category] ?? 1)),
+        price: getEffectivePartPrice(spec, multipliers),
       });
     }
   }
@@ -615,7 +615,7 @@ export function suggestMissingParts(
       out.push({
         category: cat,
         spec,
-        price: Math.round(spec.basePrice * Math.max(1.0, multipliers[spec.category] ?? 1)),
+        price: getEffectivePartPrice(spec, multipliers),
       });
     }
   }
@@ -654,7 +654,7 @@ function makeVirtualItemForSpec(spec: HardwareSpec): HardwareItem {
 }
 
 function calcBuyPrice(spec: HardwareSpec, multipliers: Record<PartCategory, number>): number {
-  return Math.round(spec.basePrice * Math.max(1.0, multipliers[spec.category] ?? 1));
+  return getEffectivePartPrice(spec, multipliers);
 }
 
 function calcQuickBenchmark(

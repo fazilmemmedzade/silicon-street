@@ -11,6 +11,17 @@ import {
 } from '../data/neighborhoodMap';
 import { PLAYER_SKINS, SHOP_THEMES, isWinterGiftActive } from '../data/cosmeticsCatalog';
 import {
+  RTX_5090_EVENT_END_MS,
+  RTX_5090_FIXED_PRICE,
+  RTX_5090_SKIN_ID,
+  RTX_5090_SPEC_ID,
+  RTX_5090_THEME_ID,
+  computeSeasonResetCashReward,
+  computeSeasonResetTarget,
+  getDailyShopOffers,
+} from '../data/eventConfig';
+import { getEffectivePartPrice } from '../data/hardwareCatalog';
+import {
   CATEGORY_FAULTS,
   applyRepair,
   ensureDiagnosticState,
@@ -210,15 +221,48 @@ for (const p of plots) {
   assert.equal(mapData.solid[entryY][p.doorTileX], false, `Obyekt #${p.plotId} giriş önü bağlıdır`);
 }
 
-assert.ok(SHOP_THEMES.some((t) => t.id === 'volcanic_forge' && t.price === 550000), '550K Vulkan Ocağı olmalıdır');
-assert.ok(SHOP_THEMES.some((t) => t.id === 'dune_oasis' && t.price === 850000), '850K Səhra Qalası olmalıdır');
-assert.ok(SHOP_THEMES.some((t) => t.id === 'solar_marble' && t.price === 1200000), '1.2M Ağ Mərmər Saray olmalıdır');
-assert.ok(SHOP_THEMES.some((t) => t.id === 'carbon_apex' && t.price === 1800000), '1.8M Karbon F1 Fləqman olmalıdır');
+assert.ok(SHOP_THEMES.some((t) => t.id === 'volcanic_forge' && t.price === 1400000), '1.4M Vulkan Ocağı olmalıdır');
+assert.ok(SHOP_THEMES.some((t) => t.id === 'dune_oasis' && t.price === 2150000), '2.15M Səhra Qalası olmalıdır');
+assert.ok(SHOP_THEMES.some((t) => t.id === 'solar_marble' && t.price === 3000000), '3M Ağ Mərmər Saray olmalıdır');
+assert.ok(SHOP_THEMES.some((t) => t.id === 'carbon_apex' && t.price === 4500000), '4.5M Karbon F1 Fləqman olmalıdır');
 assert.ok(SHOP_THEMES.some((t) => t.id === 'winter_frost_hq' && t.price === 0 && t.exclusive === 'WINTER'), 'Pulsuz Qış filial görünüşü olmalıdır');
-assert.ok(PLAYER_SKINS.some((s) => s.id === 'magma_forger' && s.price === 550000), '550K Vulkan Ustası olmalıdır');
-assert.ok(PLAYER_SKINS.some((s) => s.id === 'desert_sheikh' && s.price === 850000), '850K Səhra Hakimi olmalıdır');
-assert.ok(PLAYER_SKINS.some((s) => s.id === 'gilded_emperor' && s.price === 1200000), '1.2M Mərmər İmperator olmalıdır');
-assert.ok(PLAYER_SKINS.some((s) => s.id === 'apex_racer' && s.price === 1800000), '1.8M Karbon Pilot olmalıdır');
+assert.ok(PLAYER_SKINS.some((s) => s.id === 'magma_forger' && s.price === 1400000), '1.4M Vulkan Ustası olmalıdır');
+assert.ok(PLAYER_SKINS.some((s) => s.id === 'desert_sheikh' && s.price === 2150000), '2.15M Səhra Hakimi olmalıdır');
+assert.ok(PLAYER_SKINS.some((s) => s.id === 'gilded_emperor' && s.price === 3000000), '3M Mərmər İmperator olmalıdır');
+assert.ok(PLAYER_SKINS.some((s) => s.id === 'apex_racer' && s.price === 4500000), '4.5M Karbon Pilot olmalıdır');
+assert.ok(PLAYER_SKINS.some((s) => s.id === RTX_5090_SKIN_ID && s.exclusive === 'NVIDIA_5090' && s.pairThemeId === RTX_5090_THEME_ID), 'RTX 5090 Ustası xarakter skini olmalıdır');
+assert.ok(SHOP_THEMES.some((t) => t.id === RTX_5090_THEME_ID && t.exclusive === 'NVIDIA_5090' && t.pairSkinId === RTX_5090_SKIN_ID), 'RTX 5090 Qərargahı filial görünüşü olmalıdır');
+
+// RTX 5090 fixed price during active event & unified market pricing
+const rtx5090Spec = getSpec(RTX_5090_SPEC_ID);
+assert.equal(
+  getEffectivePartPrice(rtx5090Spec, { ...defaultMarketMultipliers(), GPU: 1.45 }, RTX_5090_EVENT_END_MS - 1000),
+  RTX_5090_FIXED_PRICE,
+  'Tədbir boyunca RTX 5090 qiyməti bazar dəyişikliyindən asılı olmayaraq 8,500 ₼ sabit qalmalıdır'
+);
+
+// Weekly season tiered reset & progressive payout (Variant 2)
+assert.equal(computeSeasonResetTarget(400), 400);
+assert.equal(computeSeasonResetTarget(1500), 500);
+assert.equal(computeSeasonResetTarget(8000), 1500);
+assert.equal(computeSeasonResetTarget(78000), 35000);
+assert.equal(computeSeasonResetTarget(371000), 150000);
+assert.equal(computeSeasonResetTarget(701935), 350000);
+assert.equal(computeSeasonResetCashReward(1000), 100000);
+assert.ok(computeSeasonResetCashReward(351935) > 4000000 && computeSeasonResetCashReward(351935) < 6000000);
+
+// Deterministic per-player Daily Shop offers (no refresh reroll, excludes owned, discounted)
+const offersA1 = getDailyShopOffers('acc-1', '2027-01-01', PLAYER_SKINS, SHOP_THEMES, ['classic'], ['classic'], 3);
+const offersA2 = getDailyShopOffers('acc-1', '2027-01-01', PLAYER_SKINS, SHOP_THEMES, ['classic'], ['classic'], 3);
+assert.deepEqual(
+  offersA1.skins.map((o) => o.item.id),
+  offersA2.skins.map((o) => o.item.id),
+  'Eyni oyunçu üçün eyni gündə gündəlik dükan yenilənəndə dəyişməməlidir'
+);
+assert.ok(
+  offersA1.skins.every((o) => o.finalPrice < o.originalPrice && o.discountPct >= 15 && o.discountPct <= 50),
+  'Gündəlik dükan təklifləri 15%–50% endirimli olmalıdır'
+);
 assert.ok(PLAYER_SKINS.some((s) => s.id === 'winter_frost_skin' && s.price === 0 && s.exclusive === 'WINTER'), 'Pulsuz Qış skini olmalıdır');
 assert.ok(SHOP_THEMES.some((t) => t.id === 'idea_studio_hq' && t.price === 0 && t.exclusive === 'IDEA'), 'Founder-özəl İşıq filial görünüşü olmalıdır');
 assert.ok(PLAYER_SKINS.some((s) => s.id === 'idea_innovator' && s.price === 0 && s.exclusive === 'IDEA'), 'Founder-özəl İşıq skini olmalıdır');
@@ -432,12 +476,17 @@ console.log(`[OK] Pul bitdikdə çıxış mexanikası (${rescueFault} -> +${repa
   console.log('[OK] 18+ söz filtri (AZ/TR/RU/EN + HTML + ad sansürü + yanlış pozitiv yoxlaması) təsdiqləndi');
 }
 
-// 11. Release version & v5.1.1 metadata (no gift + v5.1.0..v3.0.0 preserved in history)
+// 11. Release version & v5.2.0 metadata (no gift + v5.1.1..v3.0.0 preserved in history)
 {
-  assert.equal(GAME_VERSION, '5.1.1', 'Versiya 5.1.1 olmalıdır');
+  assert.equal(GAME_VERSION, '5.2.0', 'Versiya 5.2.0 olmalıdır');
   assert.equal(GAME_VERSION.startsWith('1.'), false, 'Versiya 1.x olmamalıdır');
-  assert.equal(LATEST_RELEASE.giftQty, 0, 'v5.1.1 hədiyyəsiz olmalıdır');
-  assert.equal(LATEST_RELEASE.gifts, undefined, 'v5.1.1 hədiyyə siyahısı olmamalıdır');
+  assert.equal(LATEST_RELEASE.giftQty, 0, 'v5.2.0 hədiyyəsiz olmalıdır');
+  assert.equal(LATEST_RELEASE.gifts, undefined, 'v5.2.0 hədiyyə siyahısı olmamalıdır');
+  assert.equal(
+    RELEASE_HISTORY.some((r) => r.version === '5.1.1'),
+    true,
+    'RELEASE_HISTORY içində köhnə v5.1.1 notları qorunmalıdır'
+  );
   assert.equal(
     RELEASE_HISTORY.some((r) => r.version === '5.1.0'),
     true,

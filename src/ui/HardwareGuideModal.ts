@@ -1,10 +1,12 @@
 import {
   CATEGORY_BEGINNER_DESC_AZ,
   HARDWARE_CATALOG,
+  getEffectivePartPrice,
   getPartTierInfo,
   getSpecsByCategory,
   renderPartTierBadgeHtml,
 } from '../data/hardwareCatalog';
+import { RTX_5090_SPEC_ID, isRtx5090EventActive } from '../data/eventConfig';
 import { PartCategory } from '../types/models';
 import { getCategoryIcon } from './Icons';
 
@@ -106,13 +108,13 @@ export function renderHardwareGuideModal(
   } else {
     const list = [...getSpecsByCategory(activeTab)].sort((a, b) => a.perfScore - b.perfScore);
     const maxScore = Math.max(100, ...HARDWARE_CATALOG.filter((s) => s.category === activeTab).map((s) => s.perfScore));
-    const mult = multipliers[activeTab] ?? 1;
 
     const rows = list
       .map((sp) => {
         const pct = Math.max(8, Math.min(100, Math.round((sp.perfScore / maxScore) * 100)));
         const tier = getPartTierInfo(sp);
-        const marketPrice = Math.round(sp.basePrice * mult);
+        const marketPrice = getEffectivePartPrice(sp, multipliers);
+        const isFixed5090 = sp.id === RTX_5090_SPEC_ID && isRtx5090EventActive();
         const barColor = sp.psuQuality === 'NONAME' ? 'var(--accent-danger)' : tier.color;
         return `
           <tr>
@@ -120,6 +122,7 @@ export function renderHardwareGuideModal(
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                 <strong>${sp.name}</strong>
                 ${renderPartTierBadgeHtml(sp)}
+                ${isFixed5090 ? `<span class="tag ok" style="font-size:10px;padding:1px 6px;border-color:#76b900;color:#a3e635;">Sabit · Tədbir</span>` : ''}
               </div>
             </td>
             <td style="width:155px;">

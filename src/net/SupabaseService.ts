@@ -20,6 +20,7 @@ import {
   PlayerState,
   PublicListing,
   RemotePlayerState,
+  SeasonResetReward,
   ShopPlot,
   TradeMessage,
 } from '../types/models';
@@ -471,6 +472,85 @@ export class SupabaseService {
       }
     }
     return out;
+  }
+
+  public async checkSeasonReward(): Promise<{
+    ok: boolean;
+    seasonId?: number;
+    bestScore?: number;
+    pendingReward?: SeasonResetReward | null;
+  }> {
+    const client = this.ensureClient();
+    if (!client || !this.sessionToken) return { ok: false };
+    try {
+      const { data, error } = await client.rpc('check_season_reward_auth', {
+        p_token: this.sessionToken,
+      });
+      if (error || !data) return { ok: false };
+      const res = data as Record<string, unknown>;
+      if (!res.ok) return { ok: false };
+      const raw = res.pending_reward as Record<string, unknown> | null | undefined;
+      const pendingReward: SeasonResetReward | null =
+        raw && typeof raw === 'object'
+          ? {
+              seasonId: Number(raw.seasonId ?? 1),
+              endedSeasonId: Number(raw.endedSeasonId ?? 1),
+              oldScore: Number(raw.oldScore ?? 0),
+              newScore: Number(raw.newScore ?? 0),
+              pointsCut: Number(raw.pointsCut ?? 0),
+              cashReward: Number(raw.cashReward ?? 0),
+            }
+          : null;
+      return {
+        ok: true,
+        seasonId: Number(res.season_id ?? 1),
+        bestScore: Number(res.best_score ?? 0),
+        pendingReward,
+      };
+    } catch {
+      return { ok: false };
+    }
+  }
+
+  public async claimSeasonReward(): Promise<{
+    ok: boolean;
+    claimed: boolean;
+    reward?: SeasonResetReward | null;
+    error?: string;
+  }> {
+    const client = this.ensureClient();
+    if (!client || !this.sessionToken) {
+      return { ok: false, claimed: false, error: 'Giriş tələb olunur.' };
+    }
+    try {
+      const { data, error } = await client.rpc('claim_season_reward_auth', {
+        p_token: this.sessionToken,
+      });
+      if (error || !data) {
+        return { ok: false, claimed: false, error: error?.message ?? 'Xəta baş verdi.' };
+      }
+      const res = data as Record<string, unknown>;
+      const raw = res.reward as Record<string, unknown> | null | undefined;
+      const reward: SeasonResetReward | null =
+        raw && typeof raw === 'object'
+          ? {
+              seasonId: Number(raw.seasonId ?? 1),
+              endedSeasonId: Number(raw.endedSeasonId ?? 1),
+              oldScore: Number(raw.oldScore ?? 0),
+              newScore: Number(raw.newScore ?? 0),
+              pointsCut: Number(raw.pointsCut ?? 0),
+              cashReward: Number(raw.cashReward ?? 0),
+            }
+          : null;
+      return {
+        ok: Boolean(res.ok),
+        claimed: Boolean(res.claimed),
+        reward,
+        error: res.error ? String(res.error) : undefined,
+      };
+    } catch {
+      return { ok: false, claimed: false, error: 'Şəbəkə xətası.' };
+    }
   }
 
   public async fetchLeaderboard(limit = 50): Promise<LeaderboardEntry[]> {

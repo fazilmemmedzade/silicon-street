@@ -405,6 +405,7 @@ export interface PlayerState {
   loanDaysRemaining?: number;
   dailyCalloutsDone?: number;
   cosmetics?: PlayerCosmetics;
+  rtx5090EventCount?: number;
   economyNotice?: {
     version: string;
     title?: string;
@@ -440,7 +441,8 @@ export type InteractTargetType =
   | 'SHADY_DEALER'
   | 'PARK_ATTRACTION'
   | 'BENCH_REST'
-  | 'CATCH_THIEF';
+  | 'CATCH_THIEF'
+  | 'RTX_5090_STAND';
 
 export type ParkActivityId = 'wheel' | 'arcade' | 'cafe' | 'shoot';
 
@@ -493,6 +495,15 @@ export interface MapZone {
   h: number;
   doorTileX?: number;
   doorTileY?: number;
+}
+
+export interface SeasonResetReward {
+  seasonId: number;
+  endedSeasonId: number;
+  oldScore: number;
+  newScore: number;
+  pointsCut: number;
+  cashReward: number;
 }
 
 export interface LeaderboardEntry {

@@ -1,4 +1,4 @@
-export const GAME_VERSION = '5.1.1';
+export const GAME_VERSION = '5.2.0';
 
 export interface ReleaseGiftItem {
   specId: string;
@@ -118,8 +118,8 @@ export const RELEASE_5_1_0: ReleaseNoteConfig = {
   ],
 };
 
-export const LATEST_RELEASE: ReleaseNoteConfig = {
-  version: GAME_VERSION,
+export const RELEASE_5_1_1: ReleaseNoteConfig = {
+  version: '5.1.1',
   title: 'SSD Firmware və PC Yığma Düzəlişləri',
   giftSpecId: null,
   giftQty: 0,
@@ -133,8 +133,26 @@ export const LATEST_RELEASE: ReleaseNoteConfig = {
   ],
 };
 
+export const LATEST_RELEASE: ReleaseNoteConfig = {
+  version: GAME_VERSION,
+  title: 'Həftəlik Mövsüm, Gündəlik Dükan və RTX 5090 Tədbiri',
+  giftSpecId: null,
+  giftQty: 0,
+  giftLabel: '',
+  contributors: ['fazilmemmedzade'],
+  highlights: [
+    'Həftəlik Mövsüm Sistemi: hər bazar ertəsi (00:00 UTC) 500 xaldan yuxarı oyunçular pilləli şəkildə yeni mövsüm bazasına düşür və kəsilən xalların əvəzində kassaya pul mükafatı verilir',
+    'Liderlər Cədvəli sadələşdirildi: xal və mövsüm qaydaları kiçik məlumat ikonuna (i) köçürüldü',
+    'Brawl Stars tərzi Gündəlik Dükan və Qarderobum: tam kataloq yığışdırıldı, bütün skin qiymətləri yeniləndi, hər 24 saatda hər oyunçuya fərdi 6 endirimli (15%–50%) təklif gəlir',
+    '2 həftəlik RTX 5090 Ustası Tədbiri: 5,000× RTX 5090 hədəfini sabit 8,500 ₼ qiymətlə tamamlayıb NVIDIA loqolu 5090 xarakter və filial cütlüyünü əbədi aç (tədbir boyunca RTX 5090 qiyməti sabitdir)',
+    'Kataloq və Topdan Anbar qiymətləri bütün detallar üçün tam bərabərləşdirildi; mobildə PC Yığma ekranının eni və sağa-sola sürüşmə xətası düzəldildi',
+    'Xüsusi (DM) və Qlobal çatda günlər arası ayın tarixi ayırıcıları əlavə olundu',
+  ],
+};
+
 export const RELEASE_HISTORY: readonly ReleaseNoteConfig[] = [
   LATEST_RELEASE,
+  RELEASE_5_1_1,
   RELEASE_5_1_0,
   RELEASE_5_0_1,
   RELEASE_5_0_0,

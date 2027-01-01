@@ -99,9 +99,19 @@ import {
   renderWholesaleModal,
 } from '../ui/ShopManagerModal';
 import { renderParkModal } from '../ui/ParkModal';
-import { ParkActivityId } from '../types/models';
+import { ParkActivityId, SeasonResetReward } from '../types/models';
 import { CatalogTab, renderHardwareGuideModal } from '../ui/HardwareGuideModal';
 import { StoreTab, renderStyleStoreModal } from '../ui/StyleStoreModal';
+import { renderRtx5090EventModal } from '../ui/Rtx5090EventModal';
+import {
+  RTX_5090_FIXED_PRICE,
+  RTX_5090_SKIN_ID,
+  RTX_5090_TARGET_COUNT,
+  RTX_5090_THEME_ID,
+  formatCountdownAz,
+  getRtx5090EventRemainingMs,
+  isRtx5090EventActive,
+} from '../data/eventConfig';
 import { FriendsTab, renderFriendsModal } from '../ui/FriendsModal';
 import { IdeasTab, renderIdeasModal } from '../ui/IdeasModal';
 import { LIGHTBULB_SVG, renderSkinMiniPreviewHtml, renderThemeMiniPreviewHtml, SNOWFLAKE_SVG, VIZIER_CROWN_SVG } from '../ui/AvatarPreview';
@@ -142,6 +152,8 @@ type ModalKind =
   | 'GIFT'
   | 'UPDATE_NOTICE'
   | 'RELEASE_NOTES'
+  | 'RTX_5090_EVENT'
+  | 'SEASON_REWARD'
   | 'SETTINGS';
 
 /** Hərf düymələri fiziki mövqeyinə görə oxunur (AZ düzülüşündə W → Ü problemi olmasın). */
@@ -322,7 +334,8 @@ export class GameEngine {
   })();
   private activeErpTab: ErpTab = 'BRANCHES';
   private activeCatalogTab: CatalogTab = 'BASICS';
-  private activeStoreTab: StoreTab = 'SHOP_THEME';
+  private activeStoreTab: StoreTab = 'DAILY_SHOP';
+  private pendingSeasonReward: SeasonResetReward | null = null;
   private desktopMenuOpen = false;
   private founderAccounts: FounderAccountRow[] = [];
   private founderLoading = false;
@@ -982,7 +995,10 @@ export class GameEngine {
     this.pendingOgGift = Boolean(auth.ogGiftPending);
     this.pendingWinterGift = Boolean(auth.winterGiftPending) && isWinterGiftActive();
     this.pendingUpdateNotice = await this.supabase.checkUpdateGiftPending(GAME_VERSION);
+    const seasonRes = await this.supabase.checkSeasonReward();
+    this.pendingSeasonReward = seasonRes.ok ? (seasonRes.pendingReward ?? null) : null;
     this.updateGiftButtonVisibility();
+    this.update5090EventButtonVisibility();
 
     this.map = buildNeighborhoodMap(this.plots);
     this.rivalListings = this.createInitialRivalListings();
@@ -1052,6 +1068,8 @@ export class GameEngine {
     }
     if (this.pendingUpdateNotice || this.player.economyNotice) {
       this.openModal('UPDATE_NOTICE');
+    } else if (this.pendingSeasonReward) {
+      this.openModal('SEASON_REWARD');
     } else if (
       this.pendingWinterGift ||
       this.pendingOgGift ||
@@ -1398,6 +1416,7 @@ export class GameEngine {
         if (act === 'ERP') this.openModal('ERP');
         else if (act === 'CATALOG') this.openModal('CATALOG');
         else if (act === 'STORE') this.openModal('STORE');
+        else if (act === 'EVENT_5090') this.openModal('RTX_5090_EVENT');
         else if (act === 'GIFT') {
           this.openModal(this.pendingUpdateNotice ? 'UPDATE_NOTICE' : 'GIFT');
         }
@@ -1426,6 +1445,7 @@ export class GameEngine {
     document.getElementById('btn-open-erp')?.addEventListener('click', () => { this.setDesktopMenu(false); this.openModal('ERP'); });
     document.getElementById('btn-open-catalog')?.addEventListener('click', () => { this.setDesktopMenu(false); this.openModal('CATALOG'); });
     document.getElementById('btn-open-store')?.addEventListener('click', () => { this.setDesktopMenu(false); this.openModal('STORE'); });
+    document.getElementById('btn-open-5090')?.addEventListener('click', () => { this.setDesktopMenu(false); this.openModal('RTX_5090_EVENT'); });
     document.getElementById('btn-open-gift')?.addEventListener('click', () => {
       this.setDesktopMenu(false);
       this.openModal(this.pendingUpdateNotice ? 'UPDATE_NOTICE' : 'GIFT');
@@ -2077,6 +2097,16 @@ export class GameEngine {
 
     // Məhəllə Parkı attractions (open 24/7)
     for (const p of this.map.props) {
+      if (p.kind === 'RTX_5090_STAND' && isRtx5090EventActive(this.supabase.getAuthoritativeNowMs())) {
+        consider({
+          type: 'RTX_5090_STAND',
+          label: 'RTX 5090 Tədbiri',
+          subLabel: '5,000 Hədəf · NVIDIA Skini',
+          x: (p.tx + 0.5) * TILE_SIZE,
+          y: (p.ty + 0.5) * TILE_SIZE,
+        });
+        continue;
+      }
       if (p.kind !== 'PARK_SPOT' || !p.parkActivityId) continue;
       consider({
         type: 'PARK_ATTRACTION',
@@ -2224,6 +2254,8 @@ export class GameEngine {
     } else if (t.type === 'SHADY_DEALER') {
       this.activeShadyDealerId = t.dealerId ?? 'gpu';
       this.openModal('SHADY');
+    } else if (t.type === 'RTX_5090_STAND') {
+      this.openModal('RTX_5090_EVENT');
     } else if (t.type === 'PARK_ATTRACTION') {
       this.activeParkActivityId = t.parkActivityId ?? 'wheel';
       this.openModal('PARK');
@@ -2665,9 +2697,10 @@ export class GameEngine {
         this.renderActiveModal();
       });
     } else if (this.activeModal === 'STORE') {
-      titleEl.textContent = 'Dizayn Mağazası';
+      titleEl.textContent = 'Gündəlik Dükan və Qarderob';
       renderStyleStoreModal(bodyEl, this.activeStoreTab, this.player, {
         isFounder: this.isFounderUser(),
+        nowMs: this.supabase.getAuthoritativeNowMs(),
         founderAccounts: this.founderAccounts,
         founderLoading: this.founderLoading,
         onTab: (tab) => {
@@ -2679,10 +2712,14 @@ export class GameEngine {
             this.renderActiveModal();
           }
         },
-        onBuyTheme: (themeId) => this.buyShopTheme(themeId),
+        onBuyTheme: (themeId, price) => this.buyShopTheme(themeId, price),
         onEquipTheme: (themeId) => this.equipShopTheme(themeId),
-        onBuySkin: (skinId) => this.buyPlayerSkin(skinId),
+        onBuySkin: (skinId, price) => this.buyPlayerSkin(skinId, price),
         onEquipSkin: (skinId) => this.equipPlayerSkin(skinId),
+        onOpen5090Event: () => {
+          soundEngine.click();
+          this.openModal('RTX_5090_EVENT');
+        },
         onRefreshFounderAccounts: () => {
           void this.refreshFounderAccounts();
         },
@@ -2693,6 +2730,26 @@ export class GameEngine {
           void this.setIdeaSkinForUser(username, grant);
         },
       });
+    } else if (this.activeModal === 'RTX_5090_EVENT') {
+      titleEl.textContent = 'RTX 5090 Ustası Tədbiri';
+      renderRtx5090EventModal(
+        bodyEl,
+        this.player,
+        this.supabase.getAuthoritativeNowMs(),
+        {
+          onContribute: (qty) => this.contributeRtx5090Event(qty),
+          onEquipPair: () => {
+            this.equipPlayerSkin(RTX_5090_SKIN_ID);
+            this.equipShopTheme(RTX_5090_THEME_ID);
+            this.toast('RTX 5090 Ustası və Qərargahı aktiv edildi!', 'ok');
+            this.closeModal();
+          },
+        }
+      );
+    } else if (this.activeModal === 'SEASON_REWARD') {
+      winEl.classList.add('narrow');
+      titleEl.textContent = 'Həftəlik Mövsüm Bitdi!';
+      this.renderSeasonRewardModal(bodyEl);
     } else if (this.activeModal === 'NAV') {
       winEl.classList.add('narrow');
       titleEl.textContent = 'Yol Göstər';
@@ -3312,6 +3369,108 @@ export class GameEngine {
     this.updateHud();
     if (this.activeModal === 'NETWORK') this.renderActiveModal();
     this.save(true);
+  }
+
+  private update5090EventButtonVisibility(): void {
+    const nowMs = this.supabase.getAuthoritativeNowMs();
+    const active = isRtx5090EventActive(nowMs);
+    const owned = Boolean(this.player.cosmetics?.ownedSkins.includes(RTX_5090_SKIN_ID));
+    const show = active || owned;
+    const deskBtn = document.getElementById('btn-open-5090');
+    const mobBtn = document.getElementById('btn-mob-5090');
+    const badgeEl = document.getElementById('hud-5090-badge');
+    if (deskBtn) deskBtn.style.display = show ? '' : 'none';
+    if (mobBtn) mobBtn.style.display = show ? '' : 'none';
+    if (badgeEl) {
+      badgeEl.textContent = owned ? '✓' : formatCountdownAz(getRtx5090EventRemainingMs(nowMs));
+    }
+  }
+
+  private contributeRtx5090Event(qty: number): void {
+    const nowMs = this.supabase.getAuthoritativeNowMs();
+    if (!isRtx5090EventActive(nowMs)) {
+      soundEngine.errorBuzz();
+      this.toast('RTX 5090 tədbirinin müddəti bitib.', 'danger');
+      return;
+    }
+    const current = Math.max(0, this.player.rtx5090EventCount ?? 0);
+    const remaining = Math.max(0, RTX_5090_TARGET_COUNT - current);
+    const cleanQty = Math.max(0, Math.min(remaining, Math.floor(qty)));
+    if (cleanQty <= 0) return;
+
+    const totalCost = cleanQty * RTX_5090_FIXED_PRICE;
+    if (this.player.cash < totalCost) {
+      soundEngine.errorBuzz();
+      this.toast('Kassada kifayət qədər pul yoxdur.', 'danger');
+      return;
+    }
+
+    this.player.cash -= totalCost;
+    const nextCount = current + cleanQty;
+    this.player.rtx5090EventCount = nextCount;
+
+    if (nextCount >= RTX_5090_TARGET_COUNT) {
+      const cos = this.ensureCosmetics();
+      if (!cos.ownedSkins.includes(RTX_5090_SKIN_ID)) {
+        cos.ownedSkins.push(RTX_5090_SKIN_ID);
+      }
+      if (!cos.ownedShopThemes.includes(RTX_5090_THEME_ID)) {
+        cos.ownedShopThemes.push(RTX_5090_THEME_ID);
+      }
+      soundEngine.cashChime();
+      this.toast('TƏBRİKLƏR! RTX 5090 Ustası və Qərargahı əbədi açıldı!', 'ok');
+    } else {
+      soundEngine.cashChime();
+      this.toast(
+        `+${cleanQty.toLocaleString('en-US')}× RTX 5090 əlavə edildi (${nextCount.toLocaleString('en-US')}/${RTX_5090_TARGET_COUNT.toLocaleString('en-US')})`,
+        'ok'
+      );
+    }
+
+    this.update5090EventButtonVisibility();
+    this.updateHud();
+    this.renderActiveModal();
+    this.save(true);
+  }
+
+  private renderSeasonRewardModal(bodyEl: HTMLElement): void {
+    const rw = this.pendingSeasonReward;
+    if (!rw) {
+      bodyEl.innerHTML = `<div class="box" style="text-align:center;color:var(--text-muted);">Gözləyən mövsüm mükafatı yoxdur.</div>`;
+      return;
+    }
+    bodyEl.innerHTML = `
+      <div class="box" style="border-color:#facc15;background:linear-gradient(145deg,rgba(180,120,16,0.22),rgba(15,23,42,0.92));display:flex;flex-direction:column;gap:12px;text-align:center;">
+        <div style="font-size:13px;color:#fde68a;font-weight:700;">Mövsüm #${rw.endedSeasonId} yekunlaşdı · Mövsüm #${rw.seasonId} başladı!</div>
+        <div style="display:flex;justify-content:center;align-items:center;gap:12px;font-size:15px;">
+          <span class="mono" style="color:#94a3b8;">${rw.oldScore.toLocaleString('en-US')} xal</span>
+          <span style="color:#facc15;font-weight:800;">→</span>
+          <strong class="mono" style="color:#38bdf8;">${rw.newScore.toLocaleString('en-US')} xal</strong>
+        </div>
+        <div style="font-size:12px;color:#cbd5e1;">
+          Kəsilən <strong class="mono">${rw.pointsCut.toLocaleString('en-US')}</strong> xal əvəzinə kassana mükafat:
+        </div>
+        <div class="mono" style="font-size:24px;font-weight:900;color:#4ade80;">+${rw.cashReward.toLocaleString('en-US')} ₼</div>
+        <button class="btn-success" id="btn-claim-season-reward" style="padding:10px 18px;font-size:13.5px;">Mükafatı Kassaya Al</button>
+      </div>
+    `;
+    bodyEl.querySelector('#btn-claim-season-reward')?.addEventListener('click', async () => {
+      const btn = bodyEl.querySelector<HTMLButtonElement>('#btn-claim-season-reward');
+      if (btn) btn.disabled = true;
+      const res = await this.supabase.claimSeasonReward();
+      if (res.ok && res.claimed && res.reward) {
+        this.player.cash += res.reward.cashReward;
+        this.pendingSeasonReward = null;
+        soundEngine.cashChime();
+        this.toast(`Mövsüm mükafatı alındı: +${res.reward.cashReward.toLocaleString('en-US')} ₼`, 'ok');
+        this.updateHud();
+        this.save(true);
+        this.closeModal();
+      } else {
+        this.pendingSeasonReward = null;
+        this.closeModal();
+      }
+    });
   }
 
   private updateGiftButtonVisibility(): void {
@@ -4081,7 +4240,7 @@ export class GameEngine {
     }
   }
 
-  private buyShopTheme(themeId: string): void {
+  private buyShopTheme(themeId: string, overridePrice?: number): void {
     const theme = getShopTheme(themeId);
     const cos = this.ensureCosmetics();
     if (cos.ownedShopThemes.includes(theme.id)) {
@@ -4093,12 +4252,16 @@ export class GameEngine {
       this.toast('Bu eksklüziv dükan dizaynı pulla satılmır.', 'danger');
       return;
     }
-    if (this.player.cash < theme.price) {
+    const finalPrice =
+      overridePrice !== undefined && overridePrice > 0 && overridePrice <= theme.price
+        ? Math.round(overridePrice)
+        : theme.price;
+    if (this.player.cash < finalPrice) {
       soundEngine.errorBuzz();
       this.toast('Bu dükan dizaynı üçün pul çatmır.', 'danger');
       return;
     }
-    this.player.cash -= theme.price;
+    this.player.cash -= finalPrice;
     cos.ownedShopThemes.push(theme.id);
     cos.equippedShopTheme = theme.id;
     this.applyEquippedShopTheme();
@@ -4133,7 +4296,7 @@ export class GameEngine {
     this.save(true);
   }
 
-  private buyPlayerSkin(skinId: string): void {
+  private buyPlayerSkin(skinId: string, overridePrice?: number): void {
     const skin = getPlayerSkin(skinId);
     const cos = this.ensureCosmetics();
     if (cos.ownedSkins.includes(skin.id)) {
@@ -4145,12 +4308,16 @@ export class GameEngine {
       this.toast('Bu eksklüziv xarakter dizaynı pulla satılmır.', 'danger');
       return;
     }
-    if (this.player.cash < skin.price) {
+    const finalPrice =
+      overridePrice !== undefined && overridePrice > 0 && overridePrice <= skin.price
+        ? Math.round(overridePrice)
+        : skin.price;
+    if (this.player.cash < finalPrice) {
       soundEngine.errorBuzz();
       this.toast('Bu xarakter dizaynı üçün pul çatmır.', 'danger');
       return;
     }
-    this.player.cash -= skin.price;
+    this.player.cash -= finalPrice;
     cos.ownedSkins.push(skin.id);
     cos.equippedSkin = skin.id;
     this.supabase.broadcastPlayer(
@@ -5517,13 +5684,23 @@ export class GameEngine {
       log.innerHTML = `<div class="chat-line" style="color:var(--text-muted);">Hələ mesaj yoxdur. İlk mesajı siz yazın.</div>`;
       return;
     }
+    const monthsAz = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'İyun', 'İyul', 'Avqust', 'Sentyabr', 'Oktyabr', 'Noyabr', 'Dekabr'];
+    let lastDayKey = '';
     log.innerHTML = visible
-      .map(
-        (m) =>
-          `<div class="chat-line ${m.kind === 'AUCTION' ? 'auction' : m.kind === 'SYSTEM' ? 'system' : ''}">
+      .map((m) => {
+        const d = new Date(m.timestamp || Date.now());
+        const dayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        let sep = '';
+        if (dayKey !== lastDayKey) {
+          lastDayKey = dayKey;
+          sep = `<div class="chat-date-sep"><span>${d.getDate()} ${monthsAz[d.getMonth()] ?? ''} ${d.getFullYear()}</span></div>`;
+        }
+        const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+        return `${sep}<div class="chat-line ${m.kind === 'AUCTION' ? 'auction' : m.kind === 'SYSTEM' ? 'system' : ''}">
+            <span class="chat-time mono">${hm}</span>
             <span class="sender">${this.escapeChatText(censorProfanity(m.senderName))}:</span> ${this.escapeChatText(censorProfanity(m.text))}
-          </div>`
-      )
+          </div>`;
+      })
       .join('');
     log.scrollTop = log.scrollHeight;
   }

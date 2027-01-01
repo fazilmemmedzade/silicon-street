@@ -1,7 +1,7 @@
 import { CharacterPalette } from '../graphics/SpriteGenerator';
 
 export type CosmeticRarity = 'ADI' | 'NADIR' | 'EFSANEVI' | 'MIFIK' | 'IMPERATOR' | 'OZEL';
-export type CosmeticBadge = 'FOUNDER' | 'VIZIER' | 'GITHUB' | 'OG' | 'OG_ROSE' | 'WINTER' | 'IDEA';
+export type CosmeticBadge = 'FOUNDER' | 'VIZIER' | 'GITHUB' | 'OG' | 'OG_ROSE' | 'WINTER' | 'IDEA' | 'NVIDIA_5090';
 
 export type SkinStyleVariant =
   | 'FORGE'
@@ -17,7 +17,8 @@ export type SkinStyleVariant =
   | 'ARCTIC'
   | 'COBALT'
   | 'CRIMSON'
-  | 'SLATE';
+  | 'SLATE'
+  | 'NVIDIA_5090';
 
 export interface ShopThemeItem {
   id: string;
@@ -61,7 +62,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
   {
     id: 'graphite_steel',
     name: 'Qrafit Polad',
-    price: 1200,
+    price: 3000,
     rarity: 'ADI',
     wallColor: '#2a3038',
     awningColor: '#60748a',
@@ -72,7 +73,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
   {
     id: 'rose_atelier',
     name: 'Qızılgül Atelye',
-    price: 2000,
+    price: 5000,
     rarity: 'ADI',
     wallColor: '#3d2431',
     awningColor: '#e26b9a',
@@ -83,7 +84,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
   {
     id: 'emerald_lab',
     name: 'Zümrüd Lab',
-    price: 2800,
+    price: 7000,
     rarity: 'ADI',
     wallColor: '#1f332c',
     awningColor: '#2ea043',
@@ -94,7 +95,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
   {
     id: 'crimson_overclock',
     name: 'Qırmızı Overclock',
-    price: 3600,
+    price: 9000,
     rarity: 'ADI',
     wallColor: '#36181c',
     awningColor: '#b83b36',
@@ -105,7 +106,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
   {
     id: 'cobalt_studio',
     name: 'Kobalt Studiya',
-    price: 4800,
+    price: 12000,
     rarity: 'ADI',
     wallColor: '#223144',
     awningColor: '#3b82f6',
@@ -116,7 +117,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
   {
     id: 'slate_tower',
     name: 'Şifer Plaza',
-    price: 7200,
+    price: 18000,
     rarity: 'NADIR',
     wallColor: '#25303d',
     awningColor: '#4f6d8a',
@@ -127,7 +128,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
   {
     id: 'obsidian_gold',
     name: 'Obsidian Qızıl',
-    price: 9500,
+    price: 24000,
     rarity: 'NADIR',
     wallColor: '#1d1d21',
     awningColor: '#c9a227',
@@ -138,7 +139,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
   {
     id: 'arctic_minimal',
     name: 'Arktik Minimal',
-    price: 14500,
+    price: 36000,
     rarity: 'NADIR',
     wallColor: '#3f4954',
     awningColor: '#cbd5e1',
@@ -149,7 +150,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
   {
     id: 'carbon_titanium',
     name: 'Karbon Firuzə',
-    price: 45000,
+    price: 115000,
     rarity: 'NADIR',
     wallColor: '#132026',
     awningColor: '#12b8c4',
@@ -160,7 +161,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
   {
     id: 'imperial_bronze',
     name: 'İmperial Yaqut',
-    price: 95000,
+    price: 240000,
     rarity: 'EFSANEVI',
     wallColor: '#3b131b',
     awningColor: '#e5913e',
@@ -171,7 +172,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
   {
     id: 'emerald_palace',
     name: 'Zümrüd Saray',
-    price: 95000,
+    price: 240000,
     rarity: 'EFSANEVI',
     wallColor: '#0e2b21',
     awningColor: '#10b981',
@@ -182,7 +183,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
   {
     id: 'sovereign_gold',
     name: 'Suveren Qızıl',
-    price: 180000,
+    price: 450000,
     rarity: 'MIFIK',
     wallColor: '#141923',
     awningColor: '#ffd04d',
@@ -193,7 +194,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
   {
     id: 'platinum_monolith',
     name: 'Buz Platin',
-    price: 350000,
+    price: 875000,
     rarity: 'MIFIK',
     wallColor: '#0e1729',
     awningColor: '#7de2ff',
@@ -204,7 +205,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
   {
     id: 'volcanic_forge',
     name: 'Vulkan Ocağı',
-    price: 550000,
+    price: 1400000,
     rarity: 'MIFIK',
     wallColor: '#1b1412',
     awningColor: '#e8521c',
@@ -215,7 +216,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
   {
     id: 'dune_oasis',
     name: 'Səhra Qalası',
-    price: 850000,
+    price: 2150000,
     rarity: 'IMPERATOR',
     wallColor: '#c79f6e',
     awningColor: '#0e7470',
@@ -226,24 +227,37 @@ export const SHOP_THEMES: ShopThemeItem[] = [
   {
     id: 'solar_marble',
     name: 'Ağ Mərmər Saray',
-    price: 1200000,
+    price: 3000000,
     rarity: 'IMPERATOR',
     wallColor: '#edf1f6',
     awningColor: '#e5a91a',
     floorTone: '#262b33',
-    note: '1.2M mərmər və 24K qızıl',
+    note: 'Ağ mərmər və 24K qızıl',
     pairSkinId: 'gilded_emperor',
   },
   {
     id: 'carbon_apex',
     name: 'Karbon F1 Fləqman',
-    price: 1800000,
+    price: 4500000,
     rarity: 'IMPERATOR',
     wallColor: '#111419',
     awningColor: '#d91e2a',
     floorTone: '#1b2028',
-    note: '1.8M karbon və yarış qırmızısı',
+    note: 'Karbon və yarış qırmızısı',
     pairSkinId: 'apex_racer',
+  },
+  {
+    id: 'nvidia_5090_hq',
+    name: 'RTX 5090 Qərargahı',
+    price: 0,
+    rarity: 'OZEL',
+    exclusive: 'NVIDIA_5090',
+    badgeKind: 'NVIDIA_5090',
+    wallColor: '#0d140e',
+    awningColor: '#76b900',
+    floorTone: '#121c14',
+    note: '5,000× RTX 5090 Tədbir Mükafatı',
+    pairSkinId: 'nvidia_5090_master',
   },
   {
     id: 'winter_frost_hq',
@@ -358,7 +372,7 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
   {
     id: 'midnight_ops',
     name: 'Gecə Mühəndisi',
-    price: 900,
+    price: 2500,
     rarity: 'ADI',
     note: 'Tünd texnik dəsti',
     pairThemeId: 'graphite_steel',
@@ -374,7 +388,7 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
   {
     id: 'rose_tech',
     name: 'Çəhrayı Usta',
-    price: 1400,
+    price: 3500,
     rarity: 'ADI',
     note: 'Çəhrayı forma',
     pairThemeId: 'rose_atelier',
@@ -390,7 +404,7 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
   {
     id: 'forest_tech',
     name: 'Yaşıl Texnik',
-    price: 1900,
+    price: 5000,
     rarity: 'ADI',
     note: 'Dəstək servisi',
     pairThemeId: 'emerald_lab',
@@ -406,7 +420,7 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
   {
     id: 'crimson_pro',
     name: 'Qırmızı Pro',
-    price: 3600,
+    price: 9000,
     rarity: 'ADI',
     note: 'Overclock ustası',
     pairThemeId: 'crimson_overclock',
@@ -423,7 +437,7 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
   {
     id: 'cobalt_engineer',
     name: 'Kobalt Mühəndis',
-    price: 4800,
+    price: 12000,
     rarity: 'ADI',
     note: 'Kobalt servis geyimi',
     pairThemeId: 'cobalt_studio',
@@ -440,7 +454,7 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
   {
     id: 'slate_exec',
     name: 'Şifer Direktor',
-    price: 7200,
+    price: 18000,
     rarity: 'NADIR',
     note: 'Şəbəkə sahibi',
     pairThemeId: 'slate_tower',
@@ -457,7 +471,7 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
   {
     id: 'gold_legend',
     name: 'Qızıl Əfsanə',
-    price: 18000,
+    price: 45000,
     rarity: 'NADIR',
     note: 'Fləqman kolleksiyası',
     pairThemeId: 'obsidian_gold',
@@ -474,7 +488,7 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
   {
     id: 'arctic_specialist',
     name: 'Arktik Memar',
-    price: 14500,
+    price: 36000,
     rarity: 'NADIR',
     note: 'Aydın minimal kostyum',
     pairThemeId: 'arctic_minimal',
@@ -491,7 +505,7 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
   {
     id: 'obsidian_baron',
     name: 'Firuzə Baron',
-    price: 45000,
+    price: 115000,
     rarity: 'NADIR',
     note: 'Nadir seriya',
     pairThemeId: 'carbon_titanium',
@@ -508,7 +522,7 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
   {
     id: 'imperial_ruby',
     name: 'İmperial Yaqut',
-    price: 95000,
+    price: 240000,
     rarity: 'EFSANEVI',
     note: 'Yaqut və bürünc dəsti',
     pairThemeId: 'imperial_bronze',
@@ -525,7 +539,7 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
   {
     id: 'emerald_magnate',
     name: 'Zümrüd Maqnat',
-    price: 95000,
+    price: 240000,
     rarity: 'EFSANEVI',
     note: 'Əfsanəvi kostyum',
     pairThemeId: 'emerald_palace',
@@ -542,7 +556,7 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
   {
     id: 'sovereign_founder',
     name: 'Suveren Qurucu',
-    price: 180000,
+    price: 450000,
     rarity: 'MIFIK',
     note: 'Milyonçu geyimi',
     pairThemeId: 'sovereign_gold',
@@ -559,7 +573,7 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
   {
     id: 'platinum_architect',
     name: 'Buz Memar',
-    price: 350000,
+    price: 875000,
     rarity: 'MIFIK',
     note: 'Ən nadir görünüş',
     pairThemeId: 'platinum_monolith',
@@ -576,7 +590,7 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
   {
     id: 'magma_forger',
     name: 'Vulkan Ustası',
-    price: 550000,
+    price: 1400000,
     rarity: 'MIFIK',
     note: 'Lava zireh və mis vizor',
     pairThemeId: 'volcanic_forge',
@@ -593,7 +607,7 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
   {
     id: 'desert_sheikh',
     name: 'Səhra Hakimi',
-    price: 850000,
+    price: 2150000,
     rarity: 'IMPERATOR',
     note: 'Qumdaşı libas və vahə şərfi',
     pairThemeId: 'dune_oasis',
@@ -610,9 +624,9 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
   {
     id: 'gilded_emperor',
     name: 'Mərmər İmperator',
-    price: 1200000,
+    price: 3000000,
     rarity: 'IMPERATOR',
-    note: '1.2M ağ kostyum və qızıl epolet',
+    note: 'Ağ mərmər kostyum və qızıl epolet',
     pairThemeId: 'solar_marble',
     styleVariant: 'MARBLE',
     palette: {
@@ -627,9 +641,9 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
   {
     id: 'apex_racer',
     name: 'Karbon Pilot',
-    price: 1800000,
+    price: 4500000,
     rarity: 'IMPERATOR',
-    note: '1.8M karbon gödəkçə və dəbilqə',
+    note: 'Karbon gödəkçə və dəbilqə',
     pairThemeId: 'carbon_apex',
     styleVariant: 'APEX',
     palette: {
@@ -639,6 +653,25 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
       shirt: '#d91e2a',
       pants: '#0e1116',
       shoes: '#e2e8f0',
+    },
+  },
+  {
+    id: 'nvidia_5090_master',
+    name: 'RTX 5090 Ustası',
+    price: 0,
+    rarity: 'OZEL',
+    exclusive: 'NVIDIA_5090',
+    badgeKind: 'NVIDIA_5090',
+    note: '5,000× RTX 5090 Tədbir Mükafatı',
+    pairThemeId: 'nvidia_5090_hq',
+    styleVariant: 'NVIDIA_5090',
+    palette: {
+      skin: '#eac09e',
+      hair: '#0c120d',
+      jacket: '#121814',
+      shirt: '#76b900',
+      pants: '#0b0f0c',
+      shoes: '#76b900',
     },
   },
   {

@@ -1,4 +1,15 @@
-import { HARDWARE_CATALOG, getSpec, renderPartTierBadgeHtml } from '../data/hardwareCatalog';
+import {
+  HARDWARE_CATALOG,
+  getEffectivePartPrice,
+  getSpec,
+  renderPartTierBadgeHtml,
+} from '../data/hardwareCatalog';
+import {
+  RTX_5090_SPEC_ID,
+  formatCountdownAz,
+  getCurrentSeasonInfo,
+  isRtx5090EventActive,
+} from '../data/eventConfig';
 import { getCategoryIcon, getPartPhotoKey, getPartPhotoUrl } from './Icons';
 import { DISTRICT_LABELS_AZ, MAX_BRANCHES_PER_ACCOUNT } from '../data/neighborhoodMap';
 import {
@@ -549,7 +560,8 @@ export function renderWholesaleModal(
       : basePool.filter((sp) => sp.category === activeWholesaleCat);
 
   const rows = filtered.map((sp) => {
-    const price = Math.round(sp.basePrice * (multipliers[sp.category] ?? 1) * 0.92);
+    const price = getEffectivePartPrice(sp, multipliers);
+    const isFixed5090 = sp.id === RTX_5090_SPEC_ID && isRtx5090EventActive();
     const meta =
       sp.socket ??
       sp.ramType ??
@@ -561,6 +573,7 @@ export function renderWholesaleModal(
             <span class="basics-icon sm">${getCategoryIcon(sp.category)}</span>
             <strong>${sp.name}</strong>
             ${renderPartTierBadgeHtml(sp)}
+            ${isFixed5090 ? `<span class="tag ok" style="font-size:10px;padding:1px 6px;border-color:#76b900;color:#a3e635;">Sabit · Tədbir</span>` : ''}
             <span style="font-size:11px;color:var(--text-muted);">${meta}</span>
           </div>
         </td>
@@ -907,7 +920,6 @@ export function renderLeaderboardModal(
   friendStatuses?: Map<string, 'FRIEND' | 'PENDING'>,
   onAddFriend?: (username: string) => void
 ): void {
-  const myRank = entries.findIndex((e) => e.username.toLowerCase() === currentUsername.toLowerCase());
   const rows = entries
     .map((e, idx) => {
       const lower = e.username.trim().toLowerCase();
@@ -948,19 +960,28 @@ export function renderLeaderboardModal(
     })
     .join('');
 
+  const season = getCurrentSeasonInfo();
+  const seasonCountdown = formatCountdownAz(season.remainingMs);
+
   container.innerHTML = `
-    <div class="box" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
-      <div style="font-size:12px;">
-        <strong>Real Online Oyunçular</strong> · Botlar daxil deyil
-        ${myRank >= 0 ? ` · Sənin sıran: <strong class="mono" style="color:var(--accent-copper);">#${myRank + 1}</strong>` : ''}
+    <div class="box" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px 12px;">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span class="tag warn" style="font-size:11.5px;padding:4px 9px;">Mövsüm #${season.seasonId} · Sıfırlanmaya: <strong class="mono">${seasonCountdown}</strong></span>
+        <button id="btn-lb-info" class="lb-info-icon-btn" type="button" title="Xal və Həftəlik Sıfırlanma Məlumatı" aria-label="Xal hesablama məlumatı">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <circle cx="8" cy="8" r="6.8" stroke="currentColor" stroke-width="1.5"/>
+            <rect x="7.2" y="7" width="1.6" height="4.8" rx="0.8" fill="currentColor"/>
+            <circle cx="8" cy="4.7" r="1" fill="currentColor"/>
+          </svg>
+        </button>
       </div>
       <button class="btn-primary" id="btn-lb-refresh" ${loading ? 'disabled' : ''} style="padding:4px 10px;font-size:11.5px;">
         ${loading ? 'Yüklənir...' : 'Yenilə'}
       </button>
     </div>
 
-    <div class="box" style="padding:8px 10px;">
-      <div class="box-title">Xal Hesablama Sistemi (yalnız artan, əsla azalmır)</div>
+    <div class="box" id="lb-info-panel" style="display:none;padding:10px 12px;border-color:rgba(56,189,248,0.42);">
+      <div class="box-title" style="margin-bottom:6px;">Xal Hesablama və Həftəlik Mövsüm</div>
       <div style="display:flex;flex-wrap:wrap;gap:6px 14px;font-size:11.5px;color:var(--text-secondary);">
         <span>Filial: <strong class="mono" style="color:var(--text-primary);">+250</strong></span>
         <span>Hazır PC: <strong class="mono" style="color:var(--text-primary);">+90</strong></span>
@@ -969,7 +990,9 @@ export function renderLeaderboardModal(
         <span>Satış: <strong class="mono" style="color:var(--text-primary);">+15</strong></span>
         <span>Yoxlama (Test): <strong class="mono" style="color:var(--text-primary);">+10</strong></span>
       </div>
-      <div style="margin-top:4px;font-size:11px;color:var(--text-muted);">Kassa və etibar yalnız məlumat kimi göstərilir; pul xərcləmək və ya etibar itirmək xalı azaltmır.</div>
+      <div style="margin-top:7px;font-size:11.5px;color:var(--text-muted);line-height:1.45;">
+        Hər bazar ertəsi (00:00 UTC) 500 xaldan yuxarı oyunçular pilləli şəkildə yeni mövsüm bazasına düşür (500 / 1.5K / 7.5K / 35K / 150K / 350K) və kəsilən xalların əvəzində kassaya pul mükafatı verilir.
+      </div>
     </div>
 
     <div class="box" style="overflow-x:auto;">
@@ -999,6 +1022,12 @@ export function renderLeaderboardModal(
   `;
 
   container.querySelector('#btn-lb-refresh')?.addEventListener('click', onRefresh);
+  container.querySelector('#btn-lb-info')?.addEventListener('click', () => {
+    const panel = container.querySelector<HTMLElement>('#lb-info-panel');
+    if (panel) {
+      panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+    }
+  });
   if (onAddFriend) {
     container.querySelectorAll<HTMLButtonElement>('[data-lb-add]').forEach((b) => {
       b.addEventListener('click', () => {

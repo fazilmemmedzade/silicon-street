@@ -14,7 +14,7 @@ export const TOTAL_PLOTS_COUNT = 42;
 export type TileType = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 
 export interface WorldProp {
-  kind: 'TREE' | 'LAMP' | 'BENCH' | 'TRUCK' | 'CRATE' | 'SIGN' | 'TRASH' | 'SHADY_SPOT' | 'VAN' | 'PARK_SPOT' | 'FOUNTAIN' | 'AQUAPARK';
+  kind: 'TREE' | 'LAMP' | 'BENCH' | 'TRUCK' | 'CRATE' | 'SIGN' | 'TRASH' | 'SHADY_SPOT' | 'VAN' | 'PARK_SPOT' | 'FOUNTAIN' | 'AQUAPARK' | 'RTX_5090_STAND';
   tx: number;
   ty: number;
   label?: string;
@@ -1608,6 +1608,8 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
     { kind: 'PARK_SPOT', tx: 50, ty: 30, label: 'RETRO ARKADA · 80₼', parkActivityId: 'arcade' },
     { kind: 'PARK_SPOT', tx: 48, ty: 35, label: 'KAFE & ÇAY · 60₼', parkActivityId: 'cafe' },
     { kind: 'PARK_SPOT', tx: 50, ty: 35, label: 'HƏDƏF TİR · 100₼', parkActivityId: 'shoot' },
+    // Mərkəzi Park girişində RTX 5090 Tədbir Stendi
+    { kind: 'RTX_5090_STAND', tx: 47, ty: 29, label: 'RTX 5090 TƏDBİRİ' },
   ];
 
   // Mark solid props

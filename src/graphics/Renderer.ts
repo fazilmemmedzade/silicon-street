@@ -11,6 +11,7 @@ import {
 } from '../data/neighborhoodMap';
 import { getSpec } from '../data/hardwareCatalog';
 import { getPlayerSkin } from '../data/cosmeticsCatalog';
+import { isRtx5090EventActive } from '../data/eventConfig';
 import { censorProfanity } from '../systems/ProfanityFilter';
 import { findPath } from '../systems/Pathfinding';
 import { getShopFloors, getStaffCount } from '../systems/ShopProgressionSystem';
@@ -1524,6 +1525,39 @@ export class WorldRenderer {
         }
         continue;
       }
+      if (p.kind === 'RTX_5090_STAND') {
+        if (!isRtx5090EventActive()) continue;
+        const pulse = 0.65 + 0.35 * Math.sin(state.timeSec * 3.5);
+        ctx.fillStyle = `rgba(118, 185, 0, ${(0.18 * pulse).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.ellipse(px + 16, py + 24, 20, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#0d140e';
+        this.roundRectPath(ctx, px + 3, py + 4, 26, 22, 5);
+        ctx.fill();
+        ctx.strokeStyle = '#76b900';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.fillStyle = '#76b900';
+        this.roundRectPath(ctx, px + 6, py + 7, 20, 6, 2);
+        ctx.fill();
+        ctx.fillStyle = '#a3e635';
+        ctx.font = '900 8px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('5090', px + 16, py + 19.5);
+        const dist = Math.hypot(state.player.x - (px + 16), state.player.y - (py + 16));
+        if (dist < 220) {
+          tags.push({
+            wx: px + 16,
+            wy: py - 6,
+            text: 'RTX 5090 TƏDBİRİ',
+            accent: '#76b900',
+            size: 'sm',
+          });
+        }
+        continue;
+      }
       if (p.kind === 'PARK_SPOT' || p.kind === 'FOUNTAIN' || p.kind === 'AQUAPARK') {
         continue;
       }
@@ -2342,6 +2376,49 @@ export class WorldRenderer {
           ctx.fillStyle = '#93c5fd';
           ctx.fillRect(cx - 10, cy + 3, 3.5, 3);
           ctx.fillRect(cx + 6.5, cy + 3, 3.5, 3);
+        } else if (plot.themeId === 'nvidia_5090_hq') {
+          const cx = px + pw / 2;
+          const cy = roofY + roofH / 2 + 2;
+          ctx.fillStyle = '#0b120c';
+          ctx.fillRect(px + 6, roofY + 6, pw - 12, roofH - 12);
+          ctx.fillStyle = '#0f1a11';
+          ctx.fillRect(px + 14, roofY + 12, pw - 28, roofH - 24);
+          ctx.strokeStyle = '#76b900';
+          ctx.lineWidth = 2.2;
+          ctx.strokeRect(px + 10, roofY + 10, pw - 20, roofH - 20);
+          // Corner neon green accents
+          ctx.fillStyle = '#76b900';
+          ctx.fillRect(px + 8, roofY + 8, 8, 8);
+          ctx.fillRect(px + pw - 16, roofY + 8, 8, 8);
+          ctx.fillRect(px + 8, roofY + roofH - 16, 8, 8);
+          ctx.fillRect(px + pw - 16, roofY + roofH - 16, 8, 8);
+          // Left NVIDIA green emblem box
+          const logoX = cx - 42;
+          const logoY = cy - 13;
+          ctx.fillStyle = '#76b900';
+          this.roundRectPath(ctx, logoX, logoY, 28, 26, 5);
+          ctx.fill();
+          ctx.fillStyle = '#0b1208';
+          ctx.beginPath();
+          ctx.ellipse(logoX + 14, logoY + 13, 10, 6.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#76b900';
+          ctx.beginPath();
+          ctx.ellipse(logoX + 15.5, logoY + 13, 5.8, 3.4, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#0b1208';
+          ctx.beginPath();
+          ctx.ellipse(logoX + 16, logoY + 13, 2.4, 1.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // Right bold 5090 text
+          ctx.fillStyle = '#a3e635';
+          ctx.font = '900 18px monospace';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('5090', cx - 6, cy - 1);
+          ctx.fillStyle = '#d9f99d';
+          ctx.font = '700 7px sans-serif';
+          ctx.fillText('RTX EDITION', cx - 5, cy + 12);
         } else if (plot.themeId === 'emerald_palace') {
           const cx = px + pw / 2;
           const cy = roofY + roofH / 2 + 2;

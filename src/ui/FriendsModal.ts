@@ -12,6 +12,52 @@ function escapeHtml(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
+const MONTHS_AZ = [
+  'Yanvar',
+  'Fevral',
+  'Mart',
+  'Aprel',
+  'May',
+  'İyun',
+  'İyul',
+  'Avqust',
+  'Sentyabr',
+  'Oktyabr',
+  'Noyabr',
+  'Dekabr',
+];
+
+function getDateKey(iso: string): string {
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  } catch {
+    return '';
+  }
+}
+
+function formatDateLabelAz(iso: string): string {
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const day = d.getDate();
+    const month = MONTHS_AZ[d.getMonth()] ?? '';
+    const year = d.getFullYear();
+    const now = new Date();
+    const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const yest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+    const yestKey = `${yest.getFullYear()}-${String(yest.getMonth() + 1).padStart(2, '0')}-${String(yest.getDate()).padStart(2, '0')}`;
+    const key = getDateKey(iso);
+    const base = `${day} ${month} ${year}`;
+    if (key === todayKey) return `Bu gün · ${day} ${month}`;
+    if (key === yestKey) return `Dünən · ${day} ${month}`;
+    return base;
+  } catch {
+    return '';
+  }
+}
+
 function formatTime(iso: string): string {
   try {
     const d = new Date(iso);
@@ -45,10 +91,18 @@ export function renderFriendsModal(
   if (opts.activeChatFriend) {
     const f = opts.activeChatFriend;
     const isOnline = opts.onlineUsernames.has(f.username.trim().toLowerCase());
+    let lastDateKey = '';
     const msgRows = opts.messages
       .map((m) => {
         const mine = m.senderId === opts.myAccountId;
+        const dateKey = getDateKey(m.createdAt);
+        let sepHtml = '';
+        if (dateKey && dateKey !== lastDateKey) {
+          lastDateKey = dateKey;
+          sepHtml = `<div class="dm-date-sep"><span>${escapeHtml(formatDateLabelAz(m.createdAt))}</span></div>`;
+        }
         return `
+          ${sepHtml}
           <div class="dm-msg ${mine ? 'mine' : ''}">
             <div class="dm-msg-body">${escapeHtml(censorProfanity(m.body))}</div>
             <div class="dm-msg-time mono">${formatTime(m.createdAt)}</div>

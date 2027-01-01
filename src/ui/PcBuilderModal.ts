@@ -289,17 +289,17 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
         : repairBtn;
 
     return `
-      <div class="pc-slot-row" data-slot-row="${cat}" style="display:flex;flex-direction:column;gap:4px;padding:7px 9px;background:var(--bg-panel);border:1px solid var(--border-subtle);border-radius:10px;">
-        <div style="display:flex;align-items:center;gap:7px;">
+      <div class="pc-slot-row" data-slot-row="${cat}">
+        <div class="pc-slot-main">
           <span class="basics-icon sm">${getCategoryIcon(cat)}</span>
-          <strong style="width:70px;font-size:12px;flex-shrink:0;">${shortLabel}</strong>
-          <select data-slot="${cat}" style="flex:1;min-width:0;padding:5px 7px;font-size:12px;">
+          <strong class="pc-slot-label">${shortLabel}</strong>
+          <select data-slot="${cat}" class="pc-slot-select">
             <option value="">${emptyLabel}</option>
             ${options}
           </select>
-          ${rightBtn}
+          ${rightBtn ? `<div class="pc-slot-actions">${rightBtn}</div>` : ''}
         </div>
-        <div style="display:flex;align-items:center;gap:6px;padding-left:28px;flex-wrap:wrap;font-size:10.5px;">
+        <div class="pc-slot-desc">
           ${chosen ? renderPartTierBadgeHtml(getSpec(chosen.specId)) : `<span style="color:var(--text-muted);">${CATEGORY_BEGINNER_DESC_AZ[cat]}</span>`}
           ${skipReason ? `<span style="color:#fbbf24;">· ${skipReason}</span>` : ''}
         </div>

@@ -516,7 +516,7 @@ export class SpriteAtlas {
     walkFrame: number,
     palette: CharacterPalette,
     scale = 1,
-    badgeKind?: 'FOUNDER' | 'VIZIER' | 'GITHUB' | 'OG' | 'OG_ROSE' | 'WINTER' | 'IDEA',
+    badgeKind?: 'FOUNDER' | 'VIZIER' | 'GITHUB' | 'OG' | 'OG_ROSE' | 'WINTER' | 'IDEA' | 'NVIDIA_5090',
     styleVariant?: SkinStyleVariant,
     timeSec = 0,
     isSitting = false
@@ -553,6 +553,18 @@ export class SpriteAtlas {
       ctx.lineWidth = 0.95;
       ctx.beginPath();
       ctx.ellipse(0, 0.5, 10.2 + auraPulse * 1, 4 + auraPulse * 0.4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    } else if (badgeKind === 'NVIDIA_5090') {
+      ctx.save();
+      ctx.fillStyle = `rgba(118, 185, 0, ${0.16 + auraPulse * 0.12})`;
+      ctx.beginPath();
+      ctx.ellipse(0, 0.5, 12.2 + auraPulse * 1.4, 5 + auraPulse * 0.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(163, 230, 53, ${0.42 + auraPulse * 0.26})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(0, 0.5, 10.4 + auraPulse * 1, 4 + auraPulse * 0.4, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -762,6 +774,29 @@ export class SpriteAtlas {
         ctx.fillRect(-8.6, -19.3 - bob, 3.4, 0.8);
         ctx.fillRect(5.2, -19.3 - bob, 3.4, 0.8);
       }
+    } else if (badgeKind === 'NVIDIA_5090') {
+      // Carbon jacket with glowing NVIDIA green stripes, NVIDIA eye emblem & crisp 5090 text
+      ctx.fillStyle = '#0d140e';
+      ctx.fillRect(-7.6, -20.5 - bob, 15.2, 12.2);
+      ctx.fillStyle = '#76b900';
+      ctx.fillRect(-7.6, -20.5 - bob, 1.4, 12.2);
+      ctx.fillRect(6.2, -20.5 - bob, 1.4, 12.2);
+      ctx.fillRect(-5.2, -19.5 - bob, 10.4, 3.8);
+      // Simplified NVIDIA eye mark inside green bar
+      ctx.fillStyle = '#0b1208';
+      ctx.beginPath();
+      ctx.ellipse(0, -17.6 - bob, 3.2, 1.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#76b900';
+      ctx.beginPath();
+      ctx.ellipse(0.4, -17.6 - bob, 1.6, 0.65, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Crisp 5090 text on chest & back
+      ctx.fillStyle = '#a3e635';
+      ctx.font = '900 4.6px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('5090', 0, -12.3 - bob);
     } else if (badgeKind === 'GITHUB') {
       // Crisp black-and-white shoulder trim + Octocat emblem
       ctx.fillStyle = '#f0f6fc';

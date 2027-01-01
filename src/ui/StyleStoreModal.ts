@@ -5,14 +5,23 @@ import {
   PlayerSkinItem,
   SHOP_THEMES,
   ShopThemeItem,
-  getPairedSkin,
-  getPairedTheme,
 } from '../data/cosmeticsCatalog';
+import {
+  DailyShopOffer,
+  RTX_5090_SKIN_ID,
+  RTX_5090_TARGET_COUNT,
+  formatCountdownAz,
+  getDailyShopOffers,
+  getDailyShopTimeInfo,
+  getRtx5090EventRemainingMs,
+  isRtx5090EventActive,
+} from '../data/eventConfig';
 import { FounderAccountRow } from '../net/SupabaseService';
 import { censorProfanity } from '../systems/ProfanityFilter';
 import { PlayerState } from '../types/models';
 import {
   LIGHTBULB_SVG,
+  NVIDIA_LOGO_SVG,
   SNOWFLAKE_SVG,
   VIZIER_CROWN_SVG,
   getSkinAccentColor,
@@ -22,9 +31,7 @@ import {
   renderThemeMiniPreviewHtml,
 } from './AvatarPreview';
 
-export type StoreTab = 'SHOP_THEME' | 'PLAYER_SKIN' | 'FOUNDER_ADMIN';
-
-const RARITY_ORDER: CosmeticRarity[] = ['ADI', 'NADIR', 'EFSANEVI', 'MIFIK', 'IMPERATOR', 'OZEL'];
+export type StoreTab = 'DAILY_SHOP' | 'WARDROBE' | 'FOUNDER_ADMIN';
 
 const RARITY_META: Record<CosmeticRarity, { label: string; color: string; border: string; bg: string }> = {
   ADI: { label: 'Adi', color: '#cbd5e1', border: 'rgba(148,163,184,0.34)', bg: 'rgba(20,28,42,0.82)' },
@@ -39,10 +46,10 @@ const GITHUB_LOGO_SVG = `<svg width="16" height="16" viewBox="0 0 16 16" fill="#
 
 const CROWN_SVG = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M1.5 13V4.5l3 2.8L6.2 3.8 7.4 6.5 8 2l.6 4.5 1.2-2.7 1.7 3.5 3-2.8V13h-13z" fill="#ffbe2e" stroke="#92400e" stroke-width="0.9"/><rect x="3.5" y="9" width="1.6" height="1.6" fill="#10b981"/><rect x="7" y="8.6" width="2" height="2" fill="#ef4444"/><rect x="10.9" y="9" width="1.6" height="1.6" fill="#38bdf8"/></svg>`;
 
-// Lightweight UI-only preview/filter state
-let rarityFilter: 'ALL' | CosmeticRarity = 'ALL';
+let wardrobeSubTab: 'SKINS' | 'THEMES' = 'SKINS';
 let previewThemeId: string | null = null;
 let previewSkinId: string | null = null;
+let previewOfferPrice: number | null = null;
 let branchViewMode: 'EXTERIOR' | 'INTERIOR' = 'EXTERIOR';
 let branchPreviewFloors: 1 | 2 | 3 = 1;
 let skinBackView = false;
@@ -51,6 +58,7 @@ function badgeIconHtml(badge?: CosmeticBadge): string {
   if (badge === 'GITHUB') return GITHUB_LOGO_SVG;
   if (badge === 'FOUNDER') return CROWN_SVG;
   if (badge === 'VIZIER') return VIZIER_CROWN_SVG;
+  if (badge === 'NVIDIA_5090') return NVIDIA_LOGO_SVG;
   if (badge === 'OG') {
     return `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><polygon points="8,1 15,8 8,15 1,8" fill="#4fd1c5" stroke="#ffd04d" stroke-width="1.2"/></svg>`;
   }
@@ -74,63 +82,30 @@ function escapeHtml(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
-function getCardActionButton(opts: {
-  idAttr: string;
-  idVal: string;
-  owned: boolean;
-  equipped: boolean;
-  canAfford: boolean;
-  price: number;
-  equipLabel: string;
-}): string {
-  if (opts.equipped) {
-    return `<button disabled class="store-action-btn">Aktivdir</button>`;
-  }
-  if (opts.owned) {
-    return `<button class="btn-success store-action-btn" ${opts.idAttr}="${opts.idVal}">${opts.equipLabel}</button>`;
-  }
-  return `<button class="btn-primary store-action-btn" ${opts.idAttr}="${opts.idVal}" ${opts.canAfford ? '' : 'disabled'}>Al · ${formatPrice(opts.price)} ₼</button>`;
-}
-
-function renderFilterBar(items: Array<{ rarity: CosmeticRarity }>): string {
-  const present = new Set(items.map((i) => i.rarity));
-  const buttons: string[] = [
-    `<button class="store-filter-btn ${rarityFilter === 'ALL' ? 'active' : ''}" data-store-filter="ALL">Hamısı (${items.length})</button>`,
-  ];
-  for (const r of RARITY_ORDER) {
-    if (!present.has(r)) continue;
-    const count = items.filter((i) => i.rarity === r).length;
-    const rm = RARITY_META[r];
-    buttons.push(
-      `<button class="store-filter-btn ${rarityFilter === r ? 'active' : ''}" data-store-filter="${r}" style="${rarityFilter === r ? `border-color:${rm.color};color:${rm.color};` : ''}">${rm.label} (${count})</button>`
-    );
-  }
-  return `<div class="store-filters">${buttons.join('')}</div>`;
-}
-
 function renderThemePreviewStage(
   theme: ShopThemeItem,
   player: PlayerState,
   ownedThemes: string[],
-  equippedTheme: string
+  equippedTheme: string,
+  overridePrice: number | null
 ): string {
   const rm = RARITY_META[theme.rarity];
   const accent = getThemeAccentColor(theme);
-  const pairSkin = getPairedSkin(theme.id);
   const badge = badgeIconHtml(theme.badgeKind);
   const owned = ownedThemes.includes(theme.id) || (theme.price === 0 && !theme.exclusive);
   const equipped = equippedTheme === theme.id;
-  const priceLabel = theme.exclusive ? 'Eksklüziv' : theme.price === 0 ? 'Pulsuz' : `${formatPrice(theme.price)} ₼`;
+  const buyPrice = overridePrice ?? theme.price;
+  const priceLabel = owned
+    ? 'Sahibsən'
+    : theme.exclusive
+      ? 'Eksklüziv'
+      : `${formatPrice(buyPrice)} ₼`;
 
-  const actionBtn = getCardActionButton({
-    idAttr: owned ? 'data-equip-theme' : 'data-buy-theme',
-    idVal: theme.id,
-    owned,
-    equipped,
-    canAfford: player.cash >= theme.price,
-    price: theme.price,
-    equipLabel: 'Tətbiq et',
-  });
+  const actionBtn = equipped
+    ? `<button disabled class="store-action-btn">Aktivdir</button>`
+    : owned
+      ? `<button class="btn-success store-action-btn" data-equip-theme="${theme.id}">Tətbiq et</button>`
+      : `<button class="btn-primary store-action-btn" data-buy-theme="${theme.id}" data-buy-price="${buyPrice}" ${player.cash >= buyPrice ? '' : 'disabled'}>Al · ${formatPrice(buyPrice)} ₼</button>`;
 
   return `
     <div class="store-preview-stage" style="border-color:${accent};background:${rm.bg};">
@@ -160,20 +135,12 @@ function renderThemePreviewStage(
             <h3 class="store-stage-title">${escapeHtml(theme.name)}</h3>
             <p class="store-stage-note">${escapeHtml(theme.note)}</p>
           </div>
-          <div class="store-stage-price" style="color:${theme.price === 0 ? '#4ade80' : rm.color};">${priceLabel}</div>
+          <div class="store-stage-price" style="color:${owned ? '#4ade80' : rm.color};">${priceLabel}</div>
         </div>
         <div class="store-swatches">
           <div class="store-swatch"><span style="background:${theme.wallColor};"></span>Divar</div>
           <div class="store-swatch"><span style="background:${theme.awningColor};"></span>Tent</div>
           <div class="store-swatch"><span style="background:${theme.floorTone};"></span>Döşəmə</div>
-        </div>
-        <div class="store-pair-box" style="border-color:${getSkinAccentColor(pairSkin)};">
-          <div class="store-pair-media">${renderSkinMiniPreviewHtml(pairSkin, { size: 48 })}</div>
-          <div class="store-pair-meta">
-            <span class="store-pair-kicker">Uyğun Xarakter Cütlüyü</span>
-            <strong>${escapeHtml(pairSkin.name)}</strong>
-          </div>
-          <button class="store-pair-btn" data-jump-skin="${pairSkin.id}">Cütlüyə bax</button>
         </div>
         <div class="store-stage-actions">
           ${actionBtn}
@@ -188,25 +155,26 @@ function renderSkinPreviewStage(
   skin: PlayerSkinItem,
   player: PlayerState,
   ownedSkins: string[],
-  equippedSkin: string
+  equippedSkin: string,
+  overridePrice: number | null
 ): string {
   const rm = RARITY_META[skin.rarity];
   const accent = getSkinAccentColor(skin);
-  const pairTheme = getPairedTheme(skin.id);
   const badge = badgeIconHtml(skin.badgeKind);
   const owned = ownedSkins.includes(skin.id) || (skin.price === 0 && !skin.exclusive);
   const equipped = equippedSkin === skin.id;
-  const priceLabel = skin.exclusive ? 'Eksklüziv' : skin.price === 0 ? 'Pulsuz' : `${formatPrice(skin.price)} ₼`;
+  const buyPrice = overridePrice ?? skin.price;
+  const priceLabel = owned
+    ? 'Sahibsən'
+    : skin.exclusive
+      ? 'Eksklüziv'
+      : `${formatPrice(buyPrice)} ₼`;
 
-  const actionBtn = getCardActionButton({
-    idAttr: owned ? 'data-equip-skin' : 'data-buy-skin',
-    idVal: skin.id,
-    owned,
-    equipped,
-    canAfford: player.cash >= skin.price,
-    price: skin.price,
-    equipLabel: 'Geyin',
-  });
+  const actionBtn = equipped
+    ? `<button disabled class="store-action-btn">Aktivdir</button>`
+    : owned
+      ? `<button class="btn-success store-action-btn" data-equip-skin="${skin.id}">Geyin</button>`
+      : `<button class="btn-primary store-action-btn" data-buy-skin="${skin.id}" data-buy-price="${buyPrice}" ${player.cash >= buyPrice ? '' : 'disabled'}>Al · ${formatPrice(buyPrice)} ₼</button>`;
 
   return `
     <div class="store-preview-stage" style="border-color:${accent};background:${rm.bg};">
@@ -229,20 +197,87 @@ function renderSkinPreviewStage(
             <h3 class="store-stage-title">${escapeHtml(skin.name)}</h3>
             <p class="store-stage-note">${escapeHtml(skin.note)}</p>
           </div>
-          <div class="store-stage-price" style="color:${skin.price === 0 ? '#4ade80' : rm.color};">${priceLabel}</div>
-        </div>
-        <div class="store-pair-box" style="border-color:${getThemeAccentColor(pairTheme)};">
-          <div class="store-pair-thumb">${renderThemeMiniPreviewHtml(pairTheme)}</div>
-          <div class="store-pair-meta">
-            <span class="store-pair-kicker">Uyğun Dükan Cütlüyü</span>
-            <strong>${escapeHtml(pairTheme.name)}</strong>
-          </div>
-          <button class="store-pair-btn" data-jump-theme="${pairTheme.id}">Cütlüyə bax</button>
+          <div class="store-stage-price" style="color:${owned ? '#4ade80' : rm.color};">${priceLabel}</div>
         </div>
         <div class="store-stage-actions">
           ${actionBtn}
           <button class="store-close-preview" data-close-preview="skin">Bağla</button>
         </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderDailyOfferSkinCard(
+  offer: DailyShopOffer<PlayerSkinItem>,
+  playerCash: number,
+  isSelected: boolean
+): string {
+  const s = offer.item;
+  const rm = RARITY_META[s.rarity];
+  const accent = getSkinAccentColor(s);
+  const badge = badgeIconHtml(s.badgeKind);
+  const canAfford = playerCash >= offer.finalPrice;
+
+  return `
+    <div class="store-card daily-offer-card ${offer.isSuperDeal ? 'super-deal' : ''} ${isSelected ? 'selected' : ''}" style="background:${rm.bg};border-color:${offer.isSuperDeal ? '#facc15' : isSelected ? accent : rm.border};">
+      <div class="daily-discount-ribbon ${offer.isSuperDeal ? 'super' : ''}">
+        ${offer.isSuperDeal ? `SUPER · -${offer.discountPct}%` : `-${offer.discountPct}%`}
+      </div>
+      <div class="store-card-media store-card-avatar-stage" data-preview-skin="${s.id}" data-offer-price="${offer.finalPrice}" style="border-color:${accent};" title="Xarakterə yaxından bax">
+        ${renderSkinMiniPreviewHtml(s, { size: 78 })}
+        ${badge ? `<div class="store-stage-badge sm" style="border-color:${accent};">${badge}</div>` : ''}
+        <span class="store-card-zoom">Bax</span>
+      </div>
+      <div class="store-card-head">
+        <strong class="store-card-title">${escapeHtml(s.name)}</strong>
+        <span class="store-rarity-mini" style="color:${rm.color};">${rm.label}</span>
+      </div>
+      <div class="store-card-note">${escapeHtml(s.note)}</div>
+      <div class="daily-price-row">
+        <span class="daily-old-price mono">${formatPrice(offer.originalPrice)} ₼</span>
+        <strong class="daily-new-price mono">${formatPrice(offer.finalPrice)} ₼</strong>
+      </div>
+      <div class="store-card-actions">
+        <button class="store-preview-btn" data-preview-skin="${s.id}" data-offer-price="${offer.finalPrice}">Bax</button>
+        <button class="btn-primary store-action-btn" data-buy-skin="${s.id}" data-buy-price="${offer.finalPrice}" ${canAfford ? '' : 'disabled'}>Al</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderDailyOfferThemeCard(
+  offer: DailyShopOffer<ShopThemeItem>,
+  playerCash: number,
+  isSelected: boolean
+): string {
+  const t = offer.item;
+  const rm = RARITY_META[t.rarity];
+  const accent = getThemeAccentColor(t);
+  const badge = badgeIconHtml(t.badgeKind);
+  const canAfford = playerCash >= offer.finalPrice;
+
+  return `
+    <div class="store-card daily-offer-card ${offer.isSuperDeal ? 'super-deal' : ''} ${isSelected ? 'selected' : ''}" style="background:${rm.bg};border-color:${offer.isSuperDeal ? '#facc15' : isSelected ? accent : rm.border};">
+      <div class="daily-discount-ribbon ${offer.isSuperDeal ? 'super' : ''}">
+        ${offer.isSuperDeal ? `SUPER · -${offer.discountPct}%` : `-${offer.discountPct}%`}
+      </div>
+      <div class="store-card-media" data-preview-theme="${t.id}" data-offer-price="${offer.finalPrice}" title="Filial görünüşünə bax">
+        ${renderThemeMiniPreviewHtml(t, badge)}
+        <span class="store-card-zoom">Bax</span>
+      </div>
+      <div class="store-card-head">
+        <strong class="store-card-title">${escapeHtml(t.name)}</strong>
+        <span class="store-rarity-mini" style="color:${rm.color};">${rm.label}</span>
+      </div>
+      <div class="store-card-note">${escapeHtml(t.note)}</div>
+      <div class="daily-price-row">
+        <span class="daily-old-price mono">${formatPrice(offer.originalPrice)} ₼</span>
+        <strong class="daily-new-price mono">${formatPrice(offer.finalPrice)} ₼</strong>
+      </div>
+      <div class="store-card-actions">
+        <button class="store-preview-btn" data-preview-theme="${t.id}" data-offer-price="${offer.finalPrice}">Bax</button>
+        <button class="btn-primary store-action-btn" data-buy-theme="${t.id}" data-buy-price="${offer.finalPrice}" ${canAfford ? '' : 'disabled'}>Al</button>
       </div>
     </div>
   `;
@@ -254,13 +289,15 @@ export function renderStyleStoreModal(
   player: PlayerState,
   actions: {
     isFounder: boolean;
+    nowMs: number;
     founderAccounts: FounderAccountRow[];
     founderLoading: boolean;
     onTab: (tab: StoreTab) => void;
-    onBuyTheme: (themeId: string) => void;
+    onBuyTheme: (themeId: string, price: number) => void;
     onEquipTheme: (themeId: string) => void;
-    onBuySkin: (skinId: string) => void;
+    onBuySkin: (skinId: string, price: number) => void;
     onEquipSkin: (skinId: string) => void;
+    onOpen5090Event: () => void;
     onRefreshFounderAccounts: () => void;
     onSetGithubSkin: (username: string, grant: boolean) => void;
     onSetIdeaSkin: (username: string, grant: boolean) => void;
@@ -273,27 +310,32 @@ export function renderStyleStoreModal(
     equippedSkin: 'classic',
   };
 
-  const visibleThemes = SHOP_THEMES.filter(
-    (t) => !t.exclusive || cosmetics.ownedShopThemes.includes(t.id)
-  );
-  const visibleSkins = PLAYER_SKINS.filter(
-    (s) => !s.exclusive || cosmetics.ownedSkins.includes(s.id)
-  );
-
-  const ownedThemeCount = visibleThemes.filter(
-    (t) => cosmetics.ownedShopThemes.includes(t.id) || (t.price === 0 && !t.exclusive)
-  ).length;
-  const ownedSkinCount = visibleSkins.filter(
+  const ownedSkinsList = PLAYER_SKINS.filter(
     (s) => cosmetics.ownedSkins.includes(s.id) || (s.price === 0 && !s.exclusive)
-  ).length;
+  );
+  const ownedThemesList = SHOP_THEMES.filter(
+    (t) => cosmetics.ownedShopThemes.includes(t.id) || (t.price === 0 && !t.exclusive)
+  );
 
   const safeTab: StoreTab =
-    activeTab === 'FOUNDER_ADMIN' && !actions.isFounder ? 'SHOP_THEME' : activeTab;
+    activeTab === 'FOUNDER_ADMIN' && !actions.isFounder ? 'DAILY_SHOP' : activeTab;
+
+  const { dayKey, remainingMs } = getDailyShopTimeInfo(actions.nowMs);
+  const dailyCountdown = formatCountdownAz(remainingMs);
+  const dailyOffers = getDailyShopOffers(
+    player.id,
+    dayKey,
+    PLAYER_SKINS,
+    SHOP_THEMES,
+    cosmetics.ownedSkins,
+    cosmetics.ownedShopThemes,
+    3
+  );
 
   const tabHeader = `
     <div class="tabs">
-      <button class="tab-btn ${safeTab === 'SHOP_THEME' ? 'active' : ''}" data-store-tab="SHOP_THEME">Dükan dizaynı (${visibleThemes.length})</button>
-      <button class="tab-btn ${safeTab === 'PLAYER_SKIN' ? 'active' : ''}" data-store-tab="PLAYER_SKIN">Xarakter dizaynı (${visibleSkins.length})</button>
+      <button class="tab-btn ${safeTab === 'DAILY_SHOP' ? 'active' : ''}" data-store-tab="DAILY_SHOP">Gündəlik Dükan</button>
+      <button class="tab-btn ${safeTab === 'WARDROBE' ? 'active' : ''}" data-store-tab="WARDROBE">Qarderobum (${ownedSkinsList.length + ownedThemesList.length})</button>
       ${
         actions.isFounder
           ? `<button class="tab-btn ${safeTab === 'FOUNDER_ADMIN' ? 'active' : ''}" data-store-tab="FOUNDER_ADMIN" style="color:#ffbe2e;">Founder Panel</button>`
@@ -302,128 +344,180 @@ export function renderStyleStoreModal(
     </div>
     <div class="store-topbar">
       <div class="store-topbar-meta">
-        <span>${safeTab === 'SHOP_THEME' ? `Sahib: <strong>${ownedThemeCount}/${visibleThemes.length}</strong> filial` : safeTab === 'PLAYER_SKIN' ? `Sahib: <strong>${ownedSkinCount}/${visibleSkins.length}</strong> skin` : 'Xüsusi mükafat idarəetməsi'}</span>
+        ${
+          safeTab === 'DAILY_SHOP'
+            ? `<span>Fərdi endirimli təkliflər · Yenilənməyə: <strong class="mono" style="color:#fde68a;">${dailyCountdown}</strong></span>`
+            : safeTab === 'WARDROBE'
+              ? `<span>Sahib olduğun: <strong>${ownedSkinsList.length}</strong> xarakter · <strong>${ownedThemesList.length}</strong> filial</span>`
+              : `<span>Xüsusi mükafat idarəetməsi</span>`
+        }
       </div>
       <strong class="mono store-cash">Kassa: ${formatPrice(player.cash)} ₼</strong>
     </div>
   `;
 
   let body = '';
-  if (safeTab === 'SHOP_THEME') {
-    const filteredThemes =
-      rarityFilter === 'ALL'
-        ? visibleThemes
-        : visibleThemes.filter((t) => t.rarity === rarityFilter);
-    const activePreviewTheme = previewThemeId
-      ? visibleThemes.find((t) => t.id === previewThemeId) ?? null
-      : null;
 
-    const cards = filteredThemes.map((t) => {
-      const owned = cosmetics.ownedShopThemes.includes(t.id) || (t.price === 0 && !t.exclusive);
-      const equipped = cosmetics.equippedShopTheme === t.id;
-      const canAfford = player.cash >= t.price;
-      const rm = RARITY_META[t.rarity];
-      const accent = getThemeAccentColor(t);
-      const badge = badgeIconHtml(t.badgeKind);
-      const pairSkin = getPairedSkin(t.id);
-      const priceLabel = t.exclusive ? 'Eksklüziv' : t.price === 0 ? 'Pulsuz' : `${formatPrice(t.price)} ₼`;
-      const actionBtn = getCardActionButton({
-        idAttr: owned ? 'data-equip-theme' : 'data-buy-theme',
-        idVal: t.id,
-        owned,
-        equipped,
-        canAfford,
-        price: t.price,
-        equipLabel: 'Tətbiq et',
-      });
-      const isSelected = activePreviewTheme?.id === t.id;
+  if (safeTab === 'DAILY_SHOP') {
+    const eventActive = isRtx5090EventActive(actions.nowMs);
+    const eventCount = Math.min(RTX_5090_TARGET_COUNT, Math.max(0, player.rtx5090EventCount ?? 0));
+    const eventDone = cosmetics.ownedSkins.includes(RTX_5090_SKIN_ID) || eventCount >= RTX_5090_TARGET_COUNT;
+    const eventPct = Math.min(100, Math.round((eventCount / RTX_5090_TARGET_COUNT) * 100));
+    const eventRemaining = formatCountdownAz(getRtx5090EventRemainingMs(actions.nowMs));
 
-      return `
-        <div class="store-card ${isSelected ? 'selected' : ''}" style="background:${rm.bg};border-color:${equipped ? '#4ade80' : isSelected ? accent : rm.border};">
-          <div class="store-card-media" data-preview-theme="${t.id}" title="Filial görünüşünə bax">
-            ${renderThemeMiniPreviewHtml(t, badge)}
-            <span class="store-card-zoom">Bax</span>
+    const eventBanner =
+      eventActive || eventDone
+        ? `
+          <div class="rtx5090-store-banner" id="btn-store-open-5090" role="button" tabindex="0">
+            <div class="rtx5090-banner-icon">${NVIDIA_LOGO_SVG}</div>
+            <div class="rtx5090-banner-main">
+              <div class="rtx5090-banner-head">
+                <strong>RTX 5090 Ustası Tədbiri</strong>
+                <span class="rtx5090-banner-pill">${eventDone ? 'Tamamlandı ✓' : `Qalan: ${eventRemaining}`}</span>
+              </div>
+              <div class="rtx5090-banner-bar">
+                <div class="rtx5090-banner-fill" style="width:${eventPct}%;"></div>
+              </div>
+              <div class="rtx5090-banner-sub">
+                <span class="mono">${eventCount.toLocaleString('en-US')} / ${RTX_5090_TARGET_COUNT.toLocaleString('en-US')}</span>
+                <span>NVIDIA loqolu Xarakter + Filial cütlüyü</span>
+              </div>
+            </div>
+            <button class="btn-success rtx5090-banner-btn" type="button">${eventDone ? 'Bax' : 'İrəlilə →'}</button>
           </div>
-          <div class="store-card-head">
-            <strong class="store-card-title">${escapeHtml(t.name)}</strong>
-            <span class="store-rarity-mini" style="color:${rm.color};">${rm.label}</span>
-          </div>
-          <div class="store-card-note">${escapeHtml(t.note)}</div>
-          <button class="store-pair-chip" data-jump-skin="${pairSkin.id}" title="Uyğun xarakter skininə keç">
-            <span>Cütlük: <strong>${escapeHtml(pairSkin.name)}</strong></span>
-          </button>
-          <div class="store-card-price" style="color:${t.price === 0 ? '#4ade80' : rm.color};">${priceLabel}</div>
-          <div class="store-card-actions">
-            <button class="store-preview-btn" data-preview-theme="${t.id}">Bax</button>
-            ${actionBtn}
-          </div>
-        </div>
-      `;
-    }).join('');
+        `
+        : '';
 
-    body = `
-      ${renderFilterBar(visibleThemes)}
-      ${activePreviewTheme ? renderThemePreviewStage(activePreviewTheme, player, cosmetics.ownedShopThemes, cosmetics.equippedShopTheme) : ''}
-      <div class="store-grid">${cards || `<div class="box" style="grid-column:1/-1;text-align:center;color:#9aa7b6;">Bu filtr üzrə dükan dizaynı tapılmadı.</div>`}</div>
-    `;
-  } else if (safeTab === 'PLAYER_SKIN') {
-    const filteredSkins =
-      rarityFilter === 'ALL'
-        ? visibleSkins
-        : visibleSkins.filter((s) => s.rarity === rarityFilter);
     const activePreviewSkin = previewSkinId
-      ? visibleSkins.find((s) => s.id === previewSkinId) ?? null
+      ? PLAYER_SKINS.find((s) => s.id === previewSkinId) ?? null
+      : null;
+    const activePreviewTheme = previewThemeId
+      ? SHOP_THEMES.find((t) => t.id === previewThemeId) ?? null
       : null;
 
-    const cards = filteredSkins.map((s) => {
-      const owned = cosmetics.ownedSkins.includes(s.id) || (s.price === 0 && !s.exclusive);
-      const equipped = cosmetics.equippedSkin === s.id;
-      const canAfford = player.cash >= s.price;
-      const rm = RARITY_META[s.rarity];
-      const accent = getSkinAccentColor(s);
-      const badge = badgeIconHtml(s.badgeKind);
-      const pairTheme = getPairedTheme(s.id);
-      const priceLabel = s.exclusive ? 'Eksklüziv' : s.price === 0 ? 'Pulsuz' : `${formatPrice(s.price)} ₼`;
-      const actionBtn = getCardActionButton({
-        idAttr: owned ? 'data-equip-skin' : 'data-buy-skin',
-        idVal: s.id,
-        owned,
-        equipped,
-        canAfford,
-        price: s.price,
-        equipLabel: 'Geyin',
-      });
-      const isSelected = activePreviewSkin?.id === s.id;
+    const skinCards = dailyOffers.skins
+      .map((o) => renderDailyOfferSkinCard(o, player.cash, activePreviewSkin?.id === o.item.id))
+      .join('');
+    const themeCards = dailyOffers.themes
+      .map((o) => renderDailyOfferThemeCard(o, player.cash, activePreviewTheme?.id === o.item.id))
+      .join('');
 
-      return `
-        <div class="store-card ${isSelected ? 'selected' : ''}" style="background:${rm.bg};border-color:${equipped ? '#4ade80' : isSelected ? accent : rm.border};">
-          <div class="store-card-media store-card-avatar-stage" data-preview-skin="${s.id}" style="border-color:${accent};" title="Xarakterə yaxından bax">
-            ${renderSkinMiniPreviewHtml(s, { size: 78 })}
-            ${badge ? `<div class="store-stage-badge sm" style="border-color:${accent};">${badge}</div>` : ''}
-            <span class="store-card-zoom">Bax</span>
-          </div>
-          <div class="store-card-head">
-            <strong class="store-card-title">${escapeHtml(s.name)}</strong>
-            <span class="store-rarity-mini" style="color:${rm.color};">${rm.label}</span>
-          </div>
-          <div class="store-card-note">${escapeHtml(s.note)}</div>
-          <button class="store-pair-chip" data-jump-theme="${pairTheme.id}" title="Uyğun filial dizaynına keç">
-            <span>Cütlük: <strong>${escapeHtml(pairTheme.name)}</strong></span>
-          </button>
-          <div class="store-card-price" style="color:${s.price === 0 ? '#4ade80' : rm.color};">${priceLabel}</div>
-          <div class="store-card-actions">
-            <button class="store-preview-btn" data-preview-skin="${s.id}">Bax</button>
-            ${actionBtn}
-          </div>
-        </div>
-      `;
-    }).join('');
+    const emptyAll = dailyOffers.skins.length === 0 && dailyOffers.themes.length === 0;
 
     body = `
-      ${renderFilterBar(visibleSkins)}
-      ${activePreviewSkin ? renderSkinPreviewStage(activePreviewSkin, player, cosmetics.ownedSkins, cosmetics.equippedSkin) : ''}
-      <div class="store-grid">${cards || `<div class="box" style="grid-column:1/-1;text-align:center;color:#9aa7b6;">Bu filtr üzrə xarakter dizaynı tapılmadı.</div>`}</div>
+      ${eventBanner}
+      ${activePreviewSkin ? renderSkinPreviewStage(activePreviewSkin, player, cosmetics.ownedSkins, cosmetics.equippedSkin, previewOfferPrice) : ''}
+      ${activePreviewTheme ? renderThemePreviewStage(activePreviewTheme, player, cosmetics.ownedShopThemes, cosmetics.equippedShopTheme, previewOfferPrice) : ''}
+      ${
+        emptyAll
+          ? `<div class="box" style="text-align:center;color:#4ade80;padding:24px;">Bütün satılan skin və dükan dizaynlarını toplamısan! Qarderobum bölməsindən istədiyini geyinə bilərsən.</div>`
+          : `
+            ${
+              dailyOffers.skins.length > 0
+                ? `<div class="daily-section-title">Bugünkü Xarakter Təklifləri</div><div class="store-grid">${skinCards}</div>`
+                : ''
+            }
+            ${
+              dailyOffers.themes.length > 0
+                ? `<div class="daily-section-title" style="margin-top:6px;">Bugünkü Dükan Təklifləri</div><div class="store-grid">${themeCards}</div>`
+                : ''
+            }
+          `
+      }
     `;
+  } else if (safeTab === 'WARDROBE') {
+    const activePreviewSkin =
+      wardrobeSubTab === 'SKINS' && previewSkinId
+        ? ownedSkinsList.find((s) => s.id === previewSkinId) ?? null
+        : null;
+    const activePreviewTheme =
+      wardrobeSubTab === 'THEMES' && previewThemeId
+        ? ownedThemesList.find((t) => t.id === previewThemeId) ?? null
+        : null;
+
+    const subBar = `
+      <div class="store-filters">
+        <button class="store-filter-btn ${wardrobeSubTab === 'SKINS' ? 'active' : ''}" data-wardrobe-sub="SKINS">Xarakterlərim (${ownedSkinsList.length})</button>
+        <button class="store-filter-btn ${wardrobeSubTab === 'THEMES' ? 'active' : ''}" data-wardrobe-sub="THEMES">Dükanlarım (${ownedThemesList.length})</button>
+      </div>
+    `;
+
+    if (wardrobeSubTab === 'SKINS') {
+      const cards = ownedSkinsList
+        .map((s) => {
+          const equipped = cosmetics.equippedSkin === s.id;
+          const rm = RARITY_META[s.rarity];
+          const accent = getSkinAccentColor(s);
+          const badge = badgeIconHtml(s.badgeKind);
+          const isSelected = activePreviewSkin?.id === s.id;
+          return `
+            <div class="store-card ${isSelected ? 'selected' : ''}" style="background:${rm.bg};border-color:${equipped ? '#4ade80' : isSelected ? accent : rm.border};">
+              <div class="store-card-media store-card-avatar-stage" data-preview-skin="${s.id}" style="border-color:${accent};">
+                ${renderSkinMiniPreviewHtml(s, { size: 78 })}
+                ${badge ? `<div class="store-stage-badge sm" style="border-color:${accent};">${badge}</div>` : ''}
+                <span class="store-card-zoom">Bax</span>
+              </div>
+              <div class="store-card-head">
+                <strong class="store-card-title">${escapeHtml(s.name)}</strong>
+                <span class="store-rarity-mini" style="color:${rm.color};">${rm.label}</span>
+              </div>
+              <div class="store-card-note">${escapeHtml(s.note)}</div>
+              <div class="store-card-actions">
+                <button class="store-preview-btn" data-preview-skin="${s.id}">Bax</button>
+                ${
+                  equipped
+                    ? `<button disabled class="store-action-btn">Aktivdir</button>`
+                    : `<button class="btn-success store-action-btn" data-equip-skin="${s.id}">Geyin</button>`
+                }
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      body = `
+        ${subBar}
+        ${activePreviewSkin ? renderSkinPreviewStage(activePreviewSkin, player, cosmetics.ownedSkins, cosmetics.equippedSkin, null) : ''}
+        <div class="store-grid">${cards}</div>
+      `;
+    } else {
+      const cards = ownedThemesList
+        .map((t) => {
+          const equipped = cosmetics.equippedShopTheme === t.id;
+          const rm = RARITY_META[t.rarity];
+          const accent = getThemeAccentColor(t);
+          const badge = badgeIconHtml(t.badgeKind);
+          const isSelected = activePreviewTheme?.id === t.id;
+          return `
+            <div class="store-card ${isSelected ? 'selected' : ''}" style="background:${rm.bg};border-color:${equipped ? '#4ade80' : isSelected ? accent : rm.border};">
+              <div class="store-card-media" data-preview-theme="${t.id}">
+                ${renderThemeMiniPreviewHtml(t, badge)}
+                <span class="store-card-zoom">Bax</span>
+              </div>
+              <div class="store-card-head">
+                <strong class="store-card-title">${escapeHtml(t.name)}</strong>
+                <span class="store-rarity-mini" style="color:${rm.color};">${rm.label}</span>
+              </div>
+              <div class="store-card-note">${escapeHtml(t.note)}</div>
+              <div class="store-card-actions">
+                <button class="store-preview-btn" data-preview-theme="${t.id}">Bax</button>
+                ${
+                  equipped
+                    ? `<button disabled class="store-action-btn">Aktivdir</button>`
+                    : `<button class="btn-success store-action-btn" data-equip-theme="${t.id}">Tətbiq et</button>`
+                }
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      body = `
+        ${subBar}
+        ${activePreviewTheme ? renderThemePreviewStage(activePreviewTheme, player, cosmetics.ownedShopThemes, cosmetics.equippedShopTheme, null) : ''}
+        <div class="store-grid">${cards}</div>
+      `;
+    }
   } else {
     const rows = actions.founderAccounts
       .map((acc) => {
@@ -496,17 +590,28 @@ export function renderStyleStoreModal(
 
   const rerender = () => renderStyleStoreModal(container, safeTab, player, actions);
 
+  container.querySelector('#btn-store-open-5090')?.addEventListener('click', () => {
+    actions.onOpen5090Event();
+  });
+
   container.querySelectorAll<HTMLButtonElement>('[data-store-tab]').forEach((b) => {
     b.addEventListener('click', () => {
       const nextTab = b.dataset.storeTab as StoreTab;
-      if (nextTab !== safeTab) rarityFilter = 'ALL';
+      if (nextTab !== safeTab) {
+        previewSkinId = null;
+        previewThemeId = null;
+        previewOfferPrice = null;
+      }
       actions.onTab(nextTab);
     });
   });
 
-  container.querySelectorAll<HTMLButtonElement>('[data-store-filter]').forEach((b) => {
+  container.querySelectorAll<HTMLButtonElement>('[data-wardrobe-sub]').forEach((b) => {
     b.addEventListener('click', () => {
-      rarityFilter = (b.dataset.storeFilter as 'ALL' | CosmeticRarity) ?? 'ALL';
+      wardrobeSubTab = b.dataset.wardrobeSub === 'THEMES' ? 'THEMES' : 'SKINS';
+      previewSkinId = null;
+      previewThemeId = null;
+      previewOfferPrice = null;
       rerender();
     });
   });
@@ -514,6 +619,8 @@ export function renderStyleStoreModal(
   container.querySelectorAll<HTMLElement>('[data-preview-theme]').forEach((el) => {
     el.addEventListener('click', () => {
       previewThemeId = el.dataset.previewTheme ?? null;
+      previewSkinId = null;
+      previewOfferPrice = el.dataset.offerPrice ? Number(el.dataset.offerPrice) : null;
       branchViewMode = 'EXTERIOR';
       rerender();
       container.scrollTop = 0;
@@ -523,6 +630,8 @@ export function renderStyleStoreModal(
   container.querySelectorAll<HTMLElement>('[data-preview-skin]').forEach((el) => {
     el.addEventListener('click', () => {
       previewSkinId = el.dataset.previewSkin ?? null;
+      previewThemeId = null;
+      previewOfferPrice = el.dataset.offerPrice ? Number(el.dataset.offerPrice) : null;
       skinBackView = false;
       rerender();
       container.scrollTop = 0;
@@ -555,44 +664,27 @@ export function renderStyleStoreModal(
     b.addEventListener('click', () => {
       if (b.dataset.closePreview === 'theme') previewThemeId = null;
       else previewSkinId = null;
+      previewOfferPrice = null;
       rerender();
     });
   });
 
-  container.querySelectorAll<HTMLButtonElement>('[data-jump-skin]').forEach((b) => {
-    b.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      const targetId = b.dataset.jumpSkin ?? '';
-      if (!targetId) return;
-      previewSkinId = targetId;
-      rarityFilter = 'ALL';
-      skinBackView = false;
-      actions.onTab('PLAYER_SKIN');
-      container.scrollTop = 0;
-    });
-  });
-
-  container.querySelectorAll<HTMLButtonElement>('[data-jump-theme]').forEach((b) => {
-    b.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      const targetId = b.dataset.jumpTheme ?? '';
-      if (!targetId) return;
-      previewThemeId = targetId;
-      rarityFilter = 'ALL';
-      branchViewMode = 'EXTERIOR';
-      actions.onTab('SHOP_THEME');
-      container.scrollTop = 0;
-    });
-  });
-
   container.querySelectorAll<HTMLButtonElement>('[data-buy-theme]').forEach((b) => {
-    b.addEventListener('click', () => actions.onBuyTheme(b.dataset.buyTheme ?? ''));
+    b.addEventListener('click', () => {
+      const id = b.dataset.buyTheme ?? '';
+      const price = Number(b.dataset.buyPrice ?? '0');
+      if (id && price > 0) actions.onBuyTheme(id, price);
+    });
   });
   container.querySelectorAll<HTMLButtonElement>('[data-equip-theme]').forEach((b) => {
     b.addEventListener('click', () => actions.onEquipTheme(b.dataset.equipTheme ?? ''));
   });
   container.querySelectorAll<HTMLButtonElement>('[data-buy-skin]').forEach((b) => {
-    b.addEventListener('click', () => actions.onBuySkin(b.dataset.buySkin ?? ''));
+    b.addEventListener('click', () => {
+      const id = b.dataset.buySkin ?? '';
+      const price = Number(b.dataset.buyPrice ?? '0');
+      if (id && price > 0) actions.onBuySkin(id, price);
+    });
   });
   container.querySelectorAll<HTMLButtonElement>('[data-equip-skin]').forEach((b) => {
     b.addEventListener('click', () => actions.onEquipSkin(b.dataset.equipSkin ?? ''));

@@ -1,4 +1,9 @@
 import { HardwareSpec, PartCategory } from '../types/models';
+import {
+  RTX_5090_FIXED_PRICE,
+  RTX_5090_SPEC_ID,
+  isRtx5090EventActive,
+} from './eventConfig';
 
 export const CATEGORY_LABELS_AZ: Record<PartCategory, string> = {
   CPU: 'Prosessor (CPU)',
@@ -781,6 +786,17 @@ export function getSpec(id: string): HardwareSpec {
 
 export function getSpecsByCategory(cat: PartCategory): HardwareSpec[] {
   return HARDWARE_CATALOG.filter((s) => s.category === cat);
+}
+
+export function getEffectivePartPrice(
+  spec: HardwareSpec,
+  multipliers: Record<PartCategory, number>,
+  nowMs?: number
+): number {
+  if (spec.id === RTX_5090_SPEC_ID && isRtx5090EventActive(nowMs)) {
+    return RTX_5090_FIXED_PRICE;
+  }
+  return Math.round(spec.basePrice * (multipliers[spec.category] ?? 1));
 }
 
 export function getDisguisePair(realSpecId: string): string | undefined {
