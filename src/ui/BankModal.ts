@@ -103,6 +103,11 @@ export function renderBankModal(container: HTMLElement, opts: BankModalOptions):
   `;
 
   if (opts.activeTab === 'LOAN') {
+    const unpaidPlayerDebts = opts.history
+      .filter((h) => h.direction === 'RECEIVED' && h.kind === 'DEBT' && !h.settled)
+      .reduce((sum, h) => sum + Math.max(0, Math.floor(h.amount)), 0);
+    const totalDebt = loanBalance + unpaidPlayerDebts;
+
     container.innerHTML = `
       ${tabsHtml}
       <div class="box" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;">
@@ -189,6 +194,22 @@ export function renderBankModal(container: HTMLElement, opts: BankModalOptions):
           ${loanBalance <= 0 ? 'Aktiv borcun yoxdur' : 'Borcu Qaytar'}
         </button>
       </form>
+
+      <div class="box" style="padding:10px 12px;display:flex;flex-direction:column;gap:6px;font-size:12.5px;">
+        <div class="box-title">Borc Xülasəsi</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="color:var(--text-secondary);">Bank borcun (0% faiz):</span>
+          <strong class="mono" style="color:${loanBalance > 0 ? '#ffd180' : 'var(--accent-green)'};">${loanBalance.toLocaleString('az-AZ')} ₼</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="color:var(--text-secondary);">Oyunçulara olan borcun:</span>
+          <strong class="mono" style="color:${unpaidPlayerDebts > 0 ? '#ffd180' : 'var(--accent-green)'};">${unpaidPlayerDebts.toLocaleString('az-AZ')} ₼</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding-top:6px;border-top:1px solid var(--border-subtle);font-size:13.5px;">
+          <span><strong>Cəmi borcun:</strong></span>
+          <strong class="mono" style="color:${totalDebt > 0 ? '#ff9f89' : 'var(--accent-green)'};">${totalDebt.toLocaleString('az-AZ')} ₼</strong>
+        </div>
+      </div>
     `;
 
     container.querySelectorAll<HTMLElement>('[data-bank-tab]').forEach((btn) => {
