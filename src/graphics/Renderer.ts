@@ -1472,7 +1472,7 @@ export class WorldRenderer {
     tags.push({
       wx: (ws.x + ws.w / 2) * TILE_SIZE,
       wy: ws.y * TILE_SIZE - 8,
-      text: 'TOPDAN',
+      text: 'TOPDAN ANBAR',
       accent: '#38bdf8',
       size: 'sign',
     });
