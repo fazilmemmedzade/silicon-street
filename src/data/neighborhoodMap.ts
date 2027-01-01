@@ -90,8 +90,8 @@ export function sampleCubicBezier(
 }
 
 export const MAP_ZONES: MapZone[] = [
-  { id: 'WHOLESALE', title: 'Topdan Anbar', x: 3, y: 43, w: 5, h: 7, doorTileX: 5, doorTileY: 43 },
-  { id: 'BANK', title: 'Bank', x: 8, y: 43, w: 5, h: 7, doorTileX: 10, doorTileY: 43 },
+  { id: 'WHOLESALE', title: 'Topdan Anbar', x: 3, y: 43, w: 10, h: 7, doorTileX: 7, doorTileY: 43 },
+  { id: 'BANK', title: 'Bank', x: 14, y: 43, w: 9, h: 7, doorTileX: 18, doorTileY: 43 },
   { id: 'CUSTOMS', title: 'Gömrük Meydanı', x: 47, y: 12, w: 18, h: 10 },
   { id: 'BACK_ALLEY', title: 'Arxa Küçə (20:00+)', x: 23, y: 50, w: 10, h: 7 },
   { id: 'PARK', title: 'Məhəllə Parkı', x: 47, y: 29, w: 9, h: 8 },
@@ -487,34 +487,6 @@ export function createInitialPlots(
       wallColor: '#353d47',
       awningColor: '#526578',
       floorTone: '#23282e',
-    },
-    {
-      plotId: 14,
-      district: 'ARXA_KUCE',
-      title: 'Obyekt #14',
-      x: 14,
-      y: 43,
-      w: 8,
-      h: 6,
-      doorTileX: 17,
-      doorTileY: 43,
-      rentPerDay: 115,
-      purchaseDeposit: 920,
-      trafficMultiplier: 1.15,
-      maxShelves: 5,
-      ownerId: null,
-      ownerName: '',
-      branchName: '',
-      specialty: 'IKINCI_EL',
-      reputation: 40,
-      isPlayerOwned: false,
-      isRivalBot: false,
-      staff: { cashier: false, technician: false, manager: false },
-      ledger: mkLedger(),
-      roofAlpha: 1,
-      wallColor: '#383d46',
-      awningColor: '#526578',
-      floorTone: '#24262b',
     },
     {
       plotId: 15,
@@ -1479,7 +1451,7 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
   const ba = MAP_ZONES.find((z) => z.id === 'BACK_ALLEY')!;
   fillRect(ba.x, ba.y, ba.w, ba.h, 10);
 
-  // Wholesale Depot & Bank buildings side-by-side (x=3..7 and x=8..12, y=43..49, north doors)
+  // Wholesale Depot (x=3..12, y=43..49) & separate Bank building (x=14..22, y=43..49, replaced Plot #14)
   for (const zoneId of ['WHOLESALE', 'BANK'] as const) {
     const z = MAP_ZONES.find((m) => m.id === zoneId);
     if (!z) continue;
@@ -1495,7 +1467,7 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
     }
     tiles[z.doorTileY!][z.doorTileX!] = 6;
     solid[z.doorTileY!][z.doorTileX!] = false;
-    for (const wx of [z.doorTileX! - 1, z.doorTileX! + 1]) {
+    for (const wx of [z.doorTileX! - 2, z.doorTileX! - 1, z.doorTileX! + 1, z.doorTileX! + 2]) {
       if (wx > z.x && wx < z.x + z.w - 1) {
         tiles[z.y][wx] = 5;
         solid[z.y][wx] = true;

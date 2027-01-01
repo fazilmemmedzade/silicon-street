@@ -1454,11 +1454,12 @@ export class WorldRenderer {
 
   private drawWholesaleInterior(ctx: CanvasRenderingContext2D, state: RenderContextState, tags: ScreenTag[]): void {
     const ws = MAP_ZONES.find((z) => z.id === 'WHOLESALE')!;
+    for (let rx = ws.x + 2; rx < ws.x + ws.w - 2; rx += 2) {
+      this.drawHiSprite(ctx, this.atlas.furniture.STORAGE_CABINET, rx * TILE_SIZE, (ws.y + 2) * TILE_SIZE);
+      this.drawHiSprite(ctx, this.atlas.furniture.STORAGE_CABINET, rx * TILE_SIZE, (ws.y + ws.h - 2) * TILE_SIZE);
+    }
     const deskX = ws.x + Math.floor(ws.w / 2);
     const deskY = ws.y + Math.floor(ws.h / 2) + 1;
-    // Side storage cabinets kept clear of door and center desk
-    this.drawHiSprite(ctx, this.atlas.furniture.STORAGE_CABINET, (ws.x + 1) * TILE_SIZE, (ws.y + 5) * TILE_SIZE);
-    this.drawHiSprite(ctx, this.atlas.furniture.STORAGE_CABINET, (ws.x + ws.w - 2) * TILE_SIZE, (ws.y + 5) * TILE_SIZE);
     this.drawHiSprite(ctx, this.atlas.furniture.CASH_COUNTER, deskX * TILE_SIZE, deskY * TILE_SIZE);
     if (Math.hypot(state.player.x - (deskX + 0.5) * TILE_SIZE, state.player.y - (deskY + 0.5) * TILE_SIZE) < 220) {
       tags.push({

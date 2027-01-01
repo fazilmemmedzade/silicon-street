@@ -314,7 +314,9 @@ export class SupabaseService {
     if (list.some((a) => a.username.toLowerCase() === clean.toLowerCase())) {
       return { ok: false, error: 'Bu istifadəçi adı artıq tutulub.' };
     }
-    const priority = Array.from({ length: TOTAL_PLOTS_COUNT }, (_, i) => i + 1);
+    const priority = Array.from({ length: TOTAL_PLOTS_COUNT }, (_, i) => i + 1).filter(
+      (id) => id !== 14
+    );
     const taken = new Set(list.flatMap((a) => a.ownedPlots));
     const starterPlotId = priority.find((p) => !taken.has(p));
     if (!starterPlotId) {
