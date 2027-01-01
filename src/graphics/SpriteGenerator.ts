@@ -786,7 +786,7 @@ export class SpriteAtlas {
       ctx.fillStyle = '#76b900';
       ctx.fillRect(-5.6, -20.4 - bob, 11.2, 0.8);
       if (dir === 'up') {
-        // Back: subtle X-frame heatsink lines + crisp green emblem + silver 5090
+        // Back: subtle X-frame heatsink lines + exact NVIDIA Path2D logo + silver 5090
         ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
         ctx.lineWidth = 0.7;
         ctx.beginPath();
@@ -795,21 +795,35 @@ export class SpriteAtlas {
         ctx.moveTo(6.5, -19.5 - bob);
         ctx.lineTo(-6.5, -9.5 - bob);
         ctx.stroke();
+        ctx.save();
+        ctx.translate(-3.4, -19.1 - bob);
+        ctx.scale(0.28, 0.28);
         ctx.fillStyle = '#76b900';
-        ctx.fillRect(-2.6, -18.2 - bob, 5.2, 2.8);
-        ctx.fillStyle = '#14181e';
-        ctx.fillRect(-1.2, -17.3 - bob, 2.4, 1);
+        ctx.fill(
+          new Path2D(
+            'M9.05 9.15V7.55c.14-.01.28-.02.43-.02 3.98-.12 6.59 3.41 6.59 3.41s-2.82 3.91-5.84 3.91c-.44 0-.83-.07-1.18-.2v-4.26c1.56.19 1.87.87 2.81 2.43l2.08-1.75s-1.52-1.99-4.08-1.99c-.28 0-.55.02-.81.07zm0-5.15v2.4c.14-.01.28-.02.43-.03 5.53-.19 9.14 4.53 9.14 4.53s-4.14 5.04-8.46 5.04c-.39 0-.76-.04-1.11-.1v1.48c.3.04.61.06.93.06 4.02 0 6.92-2.05 9.74-4.48.47.37 2.38 1.29 2.77 1.69-2.68 2.25-8.92 4.06-12.46 4.06-.34 0-.67-.02-.95-.05v2.07H23V4H9.05zm0 10.65v1.29C5.3 15.27 4.26 11.4 4.26 11.4s1.8-1.99 4.79-2.25v1.24c-1.56-.19-2.79 1.29-2.79 1.29s.69 2.47 2.79 2.97zM2.69 11.24s2.22-3.27 6.36-3.69V6.4C4.48 6.77 1 10.89 1 10.89s2.12 6.13 8.05 6.69v-1.22c-4.38-.55-6.36-5.12-6.36-5.12z'
+          )
+        );
+        ctx.restore();
         ctx.fillStyle = '#e2e8f0';
         ctx.font = '800 4.3px sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('5090', 0, -11.8 - bob);
+        ctx.fillText('5090', 0, -11.4 - bob);
       } else {
-        // Front: center titanium zipper + left green NVIDIA mark + right 5090 badge
+        // Front: center titanium zipper + left exact NVIDIA Path2D logo + right 5090 badge
         ctx.fillStyle = '#64748b';
         ctx.fillRect(-0.35, -19.5 - bob, 0.7, 10.8);
+        ctx.save();
+        ctx.translate(-6.2, -18.2 - bob);
+        ctx.scale(0.2, 0.2);
         ctx.fillStyle = '#76b900';
-        ctx.fillRect(-5.6, -17.4 - bob, 3.4, 2.2);
+        ctx.fill(
+          new Path2D(
+            'M9.05 9.15V7.55c.14-.01.28-.02.43-.02 3.98-.12 6.59 3.41 6.59 3.41s-2.82 3.91-5.84 3.91c-.44 0-.83-.07-1.18-.2v-4.26c1.56.19 1.87.87 2.81 2.43l2.08-1.75s-1.52-1.99-4.08-1.99c-.28 0-.55.02-.81.07zm0-5.15v2.4c.14-.01.28-.02.43-.03 5.53-.19 9.14 4.53 9.14 4.53s-4.14 5.04-8.46 5.04c-.39 0-.76-.04-1.11-.1v1.48c.3.04.61.06.93.06 4.02 0 6.92-2.05 9.74-4.48.47.37 2.38 1.29 2.77 1.69-2.68 2.25-8.92 4.06-12.46 4.06-.34 0-.67-.02-.95-.05v2.07H23V4H9.05zm0 10.65v1.29C5.3 15.27 4.26 11.4 4.26 11.4s1.8-1.99 4.79-2.25v1.24c-1.56-.19-2.79 1.29-2.79 1.29s.69 2.47 2.79 2.97zM2.69 11.24s2.22-3.27 6.36-3.69V6.4C4.48 6.77 1 10.89 1 10.89s2.12 6.13 8.05 6.69v-1.22c-4.38-.55-6.36-5.12-6.36-5.12z'
+          )
+        );
+        ctx.restore();
         ctx.fillStyle = '#e2e8f0';
         ctx.font = '800 3.9px sans-serif';
         ctx.textAlign = 'center';

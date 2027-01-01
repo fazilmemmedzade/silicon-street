@@ -2377,7 +2377,7 @@ export class WorldRenderer {
           ctx.fillRect(cx - 10, cy + 3, 3.5, 3);
           ctx.fillRect(cx + 6.5, cy + 3, 3.5, 3);
         } else if (plot.themeId === 'nvidia_5090_hq') {
-          // Realistic RTX 5090 Founders Edition architectural roof (brushed titanium + dual axial fan skylights + NVIDIA mark + RTX 5090)
+          // Exact Founders Edition roof matching Wardrobe SVG preview (Path2D real NVIDIA logo + trapezoid X-bridge + dual axial turbines)
           const cx = px + pw / 2;
           const cy = roofY + roofH / 2 + 2;
           ctx.fillStyle = '#1c2026';
@@ -2388,64 +2388,75 @@ export class WorldRenderer {
           ctx.strokeStyle = '#94a3b8';
           ctx.lineWidth = 1.6;
           ctx.stroke();
-          // Subtle precision NVIDIA green LED strips along top/bottom bevels
+          // Subtle precision NVIDIA green bevel strips
           ctx.fillStyle = '#76b900';
           ctx.fillRect(px + 24, roofY + 12, pw - 48, 1.8);
           ctx.fillRect(px + 24, roofY + roofH - 13.8, pw - 48, 1.8);
           // Dual Founders Edition axial fan skylights (left & right)
-          const fanOffsets = [-pw * 0.28, pw * 0.28];
+          const fanOffsets = [-pw * 0.29, pw * 0.29];
           for (const dx of fanOffsets) {
             const fx = cx + dx;
             ctx.fillStyle = '#0f1217';
             ctx.beginPath();
-            ctx.arc(fx, cy, 17, 0, Math.PI * 2);
+            ctx.arc(fx, cy, 20, 0, Math.PI * 2);
             ctx.fill();
             ctx.strokeStyle = '#64748b';
-            ctx.lineWidth = 1.4;
+            ctx.lineWidth = 1.5;
             ctx.stroke();
-            ctx.strokeStyle = 'rgba(148, 163, 184, 0.32)';
+            ctx.save();
+            ctx.setLineDash([4, 3]);
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.arc(fx, cy, 15, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.34)';
             ctx.lineWidth = 1;
             for (let b = 0; b < 6; b++) {
               const ang = (b * Math.PI) / 3 + 0.2;
               ctx.beginPath();
-              ctx.moveTo(fx + Math.cos(ang) * 4.5, cy + Math.sin(ang) * 4.5);
-              ctx.lineTo(fx + Math.cos(ang + 0.35) * 14.5, cy + Math.sin(ang + 0.35) * 14.5);
+              ctx.moveTo(fx + Math.cos(ang) * 5, cy + Math.sin(ang) * 5);
+              ctx.lineTo(fx + Math.cos(ang + 0.38) * 16.5, cy + Math.sin(ang + 0.38) * 16.5);
               ctx.stroke();
             }
             ctx.fillStyle = '#272d36';
             ctx.beginPath();
-            ctx.arc(fx, cy, 4.8, 0, Math.PI * 2);
+            ctx.arc(fx, cy, 5.2, 0, Math.PI * 2);
             ctx.fill();
             ctx.strokeStyle = '#94a3b8';
             ctx.lineWidth = 0.9;
             ctx.stroke();
           }
-          // Center titanium X-bridge plate
+          // Sleek Founders Edition trapezoid titanium X-bridge (matches Wardrobe)
           ctx.fillStyle = '#21262e';
-          this.roundRectPath(ctx, cx - 32, cy - 22, 64, 44, 5);
-          ctx.fill();
           ctx.strokeStyle = '#64748b';
-          ctx.lineWidth = 1.1;
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.moveTo(cx - 38, cy - 26);
+          ctx.lineTo(cx + 38, cy - 26);
+          ctx.lineTo(cx + 30, cy + 26);
+          ctx.lineTo(cx - 30, cy + 26);
+          ctx.closePath();
+          ctx.fill();
           ctx.stroke();
-          // Crisp NVIDIA emerald green emblem above text
+          // Real NVIDIA SVG logo rendered crisply via Path2D
+          ctx.save();
+          ctx.translate(cx - 17, cy - 21);
+          ctx.scale(1.42, 1.42);
           ctx.fillStyle = '#76b900';
-          ctx.beginPath();
-          ctx.ellipse(cx, cy - 7, 11, 6.2, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#14181e';
-          ctx.beginPath();
-          ctx.ellipse(cx + 1.2, cy - 7, 6.5, 3.3, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#76b900';
-          ctx.beginPath();
-          ctx.ellipse(cx + 2, cy - 7, 3.2, 1.7, 0, 0, Math.PI * 2);
-          ctx.fill();
-          // Sharp metallic silver RTX 5090 typography
+          ctx.fill(
+            new Path2D(
+              'M9.05 9.15V7.55c.14-.01.28-.02.43-.02 3.98-.12 6.59 3.41 6.59 3.41s-2.82 3.91-5.84 3.91c-.44 0-.83-.07-1.18-.2v-4.26c1.56.19 1.87.87 2.81 2.43l2.08-1.75s-1.52-1.99-4.08-1.99c-.28 0-.55.02-.81.07zm0-5.15v2.4c.14-.01.28-.02.43-.03 5.53-.19 9.14 4.53 9.14 4.53s-4.14 5.04-8.46 5.04c-.39 0-.76-.04-1.11-.1v1.48c.3.04.61.06.93.06 4.02 0 6.92-2.05 9.74-4.48.47.37 2.38 1.29 2.77 1.69-2.68 2.25-8.92 4.06-12.46 4.06-.34 0-.67-.02-.95-.05v2.07H23V4H9.05zm0 10.65v1.29C5.3 15.27 4.26 11.4 4.26 11.4s1.8-1.99 4.79-2.25v1.24c-1.56-.19-2.79 1.29-2.79 1.29s.69 2.47 2.79 2.97zM2.69 11.24s2.22-3.27 6.36-3.69V6.4C4.48 6.77 1 10.89 1 10.89s2.12 6.13 8.05 6.69v-1.22c-4.38-.55-6.36-5.12-6.36-5.12z'
+            )
+          );
+          ctx.restore();
+          // Sharp metallic silver RTX 5090 typography centered neatly inside trapezoid
           ctx.fillStyle = '#f1f5f9';
-          ctx.font = '900 11px sans-serif';
+          ctx.font = '900 13.5px ui-sans-serif, system-ui, sans-serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText('RTX 5090', cx, cy + 10);
+          ctx.fillText('RTX 5090', cx, cy + 16);
         } else if (plot.themeId === 'emerald_palace') {
           const cx = px + pw / 2;
           const cy = roofY + roofH / 2 + 2;
