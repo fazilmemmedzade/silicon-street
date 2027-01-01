@@ -3,7 +3,7 @@ import { censorProfanity } from '../systems/ProfanityFilter';
 import { renderSkinHeadAvatarHtml } from './AvatarPreview';
 
 export type BankTab = 'TRANSFER' | 'LOAN';
-export const MAX_BANK_LOAN = 10000;
+export const MAX_BANK_LOAN = 500000;
 
 function escapeHtml(text: string): string {
   return text
