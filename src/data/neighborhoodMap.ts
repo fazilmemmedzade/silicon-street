@@ -1586,6 +1586,20 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
         solid[z.y][wx] = true;
       }
     }
+    // 4 decorative seated bank teller booths are solid so player walks around them
+    if (zoneId === 'BANK') {
+      const tellerTiles = [
+        [z.x + 2, z.y + 2],
+        [z.x + z.w - 3, z.y + 2],
+        [z.x + 2, z.y + 4],
+        [z.x + z.w - 3, z.y + 4],
+      ];
+      for (const [tx, ty] of tellerTiles) {
+        if (ty > z.y && ty < z.y + z.h - 1 && tx > z.x && tx < z.x + z.w - 1) {
+          solid[ty][tx] = true;
+        }
+      }
+    }
   }
 
   // Build all 32 shop plots

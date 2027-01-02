@@ -1487,53 +1487,72 @@ export class WorldRenderer {
       ctx.fillStyle = 'rgba(245, 158, 11, 0.12)';
       ctx.fillRect((bank.x + 1) * TILE_SIZE, (bank.y + 1) * TILE_SIZE, (bank.w - 2) * TILE_SIZE, (bank.h - 2) * TILE_SIZE);
 
-      // 4 decorative seated bank tellers behind desks with glass partitions (walkable around, static)
-      const booths: Array<{ cx: number; cy: number; dir: 'right' | 'left'; pal: number }> = [
-        { cx: (bank.x + 1.95) * TILE_SIZE, cy: (bank.y + 2.35) * TILE_SIZE, dir: 'right', pal: 1 },
-        { cx: (bank.x + bank.w - 1.95) * TILE_SIZE, cy: (bank.y + 2.35) * TILE_SIZE, dir: 'left', pal: 2 },
-        { cx: (bank.x + 1.95) * TILE_SIZE, cy: (bank.y + 4.35) * TILE_SIZE, dir: 'right', pal: 3 },
-        { cx: (bank.x + bank.w - 1.95) * TILE_SIZE, cy: (bank.y + 4.35) * TILE_SIZE, dir: 'left', pal: 4 },
+      // 4 solid seated bank teller booths (exact tiles marked solid in neighborhoodMap.ts)
+      const booths: Array<{ tx: number; ty: number; pal: number }> = [
+        { tx: bank.x + 2, ty: bank.y + 2, pal: 1 },
+        { tx: bank.x + bank.w - 3, ty: bank.y + 2, pal: 2 },
+        { tx: bank.x + 2, ty: bank.y + 4, pal: 3 },
+        { tx: bank.x + bank.w - 3, ty: bank.y + 4, pal: 4 },
       ];
       for (const b of booths) {
-        const isLeft = b.dir === 'right';
-        // Chair behind clerk
-        const chairX = b.cx + (isLeft ? -11 : 11);
+        const bx = b.tx * TILE_SIZE;
+        const by = b.ty * TILE_SIZE;
+        const cx = bx + TILE_SIZE / 2;
+
+        // Soft floor shadow under booth
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+        ctx.fillRect(bx + 2, by + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+
+        // Office chair backrest behind the seated clerk
         ctx.fillStyle = '#1f2937';
-        ctx.fillRect(chairX - 6, b.cy - 6, 12, 13);
+        ctx.fillRect(cx - 8, by + 1, 16, 10);
         ctx.strokeStyle = '#374151';
         ctx.lineWidth = 1;
-        ctx.strokeRect(chairX - 6, b.cy - 6, 12, 13);
+        ctx.strokeRect(cx - 8, by + 1, 16, 10);
 
-        // Static seated clerk (walkFrame = 0 so never moves)
-        this.atlas.drawCharacter(ctx, b.cx, b.cy + 4, b.dir, 0, CHARACTER_PALETTES[b.pal], 0.88);
+        // Draw clerk's upper body clipped behind the desk so they genuinely look seated
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(bx, by - 14, TILE_SIZE, 31);
+        ctx.clip();
+        this.atlas.drawCharacter(ctx, cx, by + 22, 'down', 0, CHARACTER_PALETTES[b.pal], 0.86);
+        ctx.restore();
 
-        // Desk in front of clerk facing center aisle
-        const deskXPos = isLeft ? b.cx + 8 : b.cx - 22;
-        const deskYPos = b.cy - 10;
-        ctx.fillStyle = '#3b2f26';
-        ctx.fillRect(deskXPos, deskYPos, 14, 24);
-        ctx.strokeStyle = '#785a3d';
+        // Wooden bank counter/desk directly in front of the seated clerk
+        ctx.fillStyle = '#5c4028';
+        ctx.fillRect(bx + 1, by + 16, TILE_SIZE - 2, 14);
+        ctx.fillStyle = '#7c5838';
+        ctx.fillRect(bx + 2, by + 17, TILE_SIZE - 4, 5);
+        ctx.strokeStyle = '#2d1e12';
         ctx.lineWidth = 1;
-        ctx.strokeRect(deskXPos + 0.5, deskYPos + 0.5, 13, 23);
-        // Tiny monitor / document on desk
-        ctx.fillStyle = '#e5e7eb';
-        ctx.fillRect(deskXPos + 4, deskYPos + 14, 6, 5);
+        ctx.strokeRect(bx + 1.5, by + 16.5, TILE_SIZE - 3, 13);
+
+        // Paper & mini terminal on desk
+        ctx.fillStyle = '#f1f5f9';
+        ctx.fillRect(bx + 5, by + 18, 7, 5);
         ctx.fillStyle = '#0f172a';
-        ctx.fillRect(deskXPos + 3, deskYPos + 4, 8, 6);
+        ctx.fillRect(bx + 20, by + 17, 7, 6);
         ctx.fillStyle = '#38bdf8';
-        ctx.fillRect(deskXPos + 4, deskYPos + 5, 6, 4);
+        ctx.fillRect(bx + 21, by + 18, 5, 4);
 
-        // Glass partition (ayna) along the aisle edge of the desk
-        const glassX = isLeft ? deskXPos + 11 : deskXPos;
-        ctx.fillStyle = 'rgba(125, 211, 252, 0.32)';
-        ctx.fillRect(glassX, deskYPos - 5, 3, 32);
-        ctx.strokeStyle = 'rgba(186, 230, 253, 0.85)';
+        // Translucent glass pane (ayna) standing on the front edge of the desk
+        ctx.fillStyle = 'rgba(147, 197, 253, 0.24)';
+        ctx.fillRect(bx + 2, by + 12, TILE_SIZE - 4, 6);
+        ctx.strokeStyle = 'rgba(191, 219, 254, 0.85)';
         ctx.lineWidth = 1;
-        ctx.strokeRect(glassX, deskYPos - 5, 3, 32);
-        // Metallic glass posts
+        ctx.strokeRect(bx + 2.5, by + 12.5, TILE_SIZE - 5, 5);
+        // Subtle diagonal glass shine
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+        ctx.beginPath();
+        ctx.moveTo(bx + 8, by + 17);
+        ctx.lineTo(bx + 12, by + 13);
+        ctx.moveTo(bx + 18, by + 17);
+        ctx.lineTo(bx + 22, by + 13);
+        ctx.stroke();
+        // Thin metal corner posts
         ctx.fillStyle = '#94a3b8';
-        ctx.fillRect(glassX - 1, deskYPos - 6, 5, 2);
-        ctx.fillRect(glassX - 1, deskYPos + 26, 5, 2);
+        ctx.fillRect(bx + 1, by + 11, 2, 7);
+        ctx.fillRect(bx + TILE_SIZE - 3, by + 11, 2, 7);
       }
       ctx.restore();
 
