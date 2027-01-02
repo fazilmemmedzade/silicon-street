@@ -476,12 +476,17 @@ console.log(`[OK] Pul bitdikdə çıxış mexanikası (${rescueFault} -> +${repa
   console.log('[OK] 18+ söz filtri (AZ/TR/RU/EN + HTML + ad sansürü + yanlış pozitiv yoxlaması) təsdiqləndi');
 }
 
-// 11. Release version & v5.2.0 metadata (no gift + v5.1.1..v3.0.0 preserved in history)
+// 11. Release version & v5.2.1 metadata (no gift + v5.2.0..v3.0.0 preserved in history)
 {
-  assert.equal(GAME_VERSION, '5.2.0', 'Versiya 5.2.0 olmalıdır');
+  assert.equal(GAME_VERSION, '5.2.1', 'Versiya 5.2.1 olmalıdır');
   assert.equal(GAME_VERSION.startsWith('1.'), false, 'Versiya 1.x olmamalıdır');
-  assert.equal(LATEST_RELEASE.giftQty, 0, 'v5.2.0 hədiyyəsiz olmalıdır');
-  assert.equal(LATEST_RELEASE.gifts, undefined, 'v5.2.0 hədiyyə siyahısı olmamalıdır');
+  assert.equal(LATEST_RELEASE.giftQty, 0, 'v5.2.1 hədiyyəsiz olmalıdır');
+  assert.equal(LATEST_RELEASE.gifts, undefined, 'v5.2.1 hədiyyə siyahısı olmamalıdır');
+  assert.equal(
+    RELEASE_HISTORY.some((r) => r.version === '5.2.0'),
+    true,
+    'RELEASE_HISTORY içində köhnə v5.2.0 notları qorunmalıdır'
+  );
   assert.equal(
     RELEASE_HISTORY.some((r) => r.version === '5.1.1'),
     true,

@@ -280,9 +280,9 @@ export class GameEngine {
     {
       id: 'police-4',
       name: 'Polis · Rəşad',
-      x: 28 * TILE_SIZE + 16,
+      x: 22 * TILE_SIZE + 16,
       y: 49.45 * TILE_SIZE,
-      dir: 'left',
+      dir: 'right',
       walkFrame: 0,
       speed: 50,
       cooldown: 0,
@@ -291,10 +291,10 @@ export class GameEngine {
       inspectTimer: 0,
       wpIndex: 1,
       waypoints: [
-        { x: 20 * TILE_SIZE + 16, y: 49.45 * TILE_SIZE },
-        { x: 38 * TILE_SIZE + 16, y: 49.45 * TILE_SIZE },
-        { x: 38 * TILE_SIZE + 16, y: 41.5 * TILE_SIZE },
-        { x: 20 * TILE_SIZE + 16, y: 41.5 * TILE_SIZE },
+        { x: 22 * TILE_SIZE + 16, y: 49.45 * TILE_SIZE },
+        { x: 42 * TILE_SIZE + 16, y: 49.45 * TILE_SIZE },
+        { x: 42 * TILE_SIZE + 16, y: 41.5 * TILE_SIZE },
+        { x: 22 * TILE_SIZE + 16, y: 41.5 * TILE_SIZE },
       ],
     },
   ];
@@ -2524,11 +2524,21 @@ export class GameEngine {
         this.closeModal();
         return;
       }
+      const otherFaulty = this.player.inventory.filter(
+        (i) => i.uid !== item.uid && !i.shelfPrice && i.fault !== 'NONE'
+      );
       titleEl.textContent = 'Test və Təmir Stendi';
       renderWorkbenchModal(bodyEl, {
         item,
         player: this.player,
         multipliers: this.marketMultipliers,
+        nextFaultyItem: otherFaulty[0],
+        remainingFaultyCount: otherFaulty.length,
+        onNextFaulty: (uid) => {
+          soundEngine.click();
+          this.activeBenchItemUid = uid;
+          this.renderActiveModal();
+        },
         onRefresh: () => {
           this.renderActiveModal();
           this.updateHud();
@@ -4678,12 +4688,17 @@ export class GameEngine {
     if (caught) {
       soundEngine.raidAlert();
       this.toast(
-        `${specName} alındı, amma polis patrulu xəbərdar oldu (${Math.round(terms.raidChance * 100)}% risk)! Patrul yaxınlaşır!`,
+        `${specName} alındı, polis xəbərdar oldu (${Math.round(terms.raidChance * 100)}% risk)! Pəncərəni bağlayıb dərhal qaç!`,
         'danger'
       );
       this.dispatchNearestPoliceOfficer();
       this.save(true);
     } else {
+      for (const cop of this.policeOfficers) {
+        if (cop.state === 'PATROL') {
+          cop.cooldown = Math.max(cop.cooldown, 12);
+        }
+      }
       soundEngine.cashChime();
       this.toast(
         `${specName} alındı! Polis şübhələnmədi (${Math.round(terms.raidChance * 100)}% risk).`,
@@ -5186,24 +5201,46 @@ export class GameEngine {
       }
     }
     if (!best) return;
+    const minSpawnDist = 235;
+    const maxSpawnDist = 330;
     const carPos = this.renderer.getNearestPoliceCarPos(this.player.x, this.player.y);
-    if (carPos && bestDist > 220) {
-      const safe = this.snapToWalkable(carPos.x, carPos.y);
-      best.x = safe.x;
-      best.y = safe.y;
+    if (carPos) {
+      const safeCar = this.snapToWalkable(carPos.x, carPos.y);
+      const carDist = Math.hypot(safeCar.x - this.player.x, safeCar.y - this.player.y);
+      if (carDist >= minSpawnDist && carDist <= maxSpawnDist) {
+        best.x = safeCar.x;
+        best.y = safeCar.y;
+      }
     }
-    if (Math.hypot(best.x - this.player.x, best.y - this.player.y) > 280) {
-      const near = this.snapToWalkable(this.player.x + 180, this.player.y - 96);
-      best.x = near.x;
-      best.y = near.y;
+    const curDist = Math.hypot(best.x - this.player.x, best.y - this.player.y);
+    if (curDist < minSpawnDist || curDist > maxSpawnDist) {
+      const candidates = [
+        { x: this.player.x + 210, y: this.player.y - 160 },
+        { x: this.player.x - 210, y: this.player.y - 160 },
+        { x: this.player.x + 250, y: this.player.y - 60 },
+        { x: this.player.x - 250, y: this.player.y - 60 },
+        { x: this.player.x + 190, y: this.player.y - 220 },
+      ];
+      let chosen = this.snapToWalkable(candidates[0].x, candidates[0].y);
+      for (const c of candidates) {
+        const s = this.snapToWalkable(c.x, c.y);
+        const sd = Math.hypot(s.x - this.player.x, s.y - this.player.y);
+        if (sd >= minSpawnDist - 15) {
+          chosen = s;
+          break;
+        }
+      }
+      best.x = chosen.x;
+      best.y = chosen.y;
     }
     best.state = 'APPROACHING';
-    best.alertTimer = 16;
+    best.alertTimer = 11;
     best.cooldown = 0;
   }
 
   private updatePolicePatrols(dt: number): void {
     const policeOnDuty = this.isPoliceActive();
+    const modalOpen = this.activeModal !== 'NONE' || this.guideActive;
     const insideShop = this.plots.some(
       (p) =>
         this.player.x >= p.x * TILE_SIZE &&
@@ -5214,7 +5251,7 @@ export class GameEngine {
 
     for (const cop of this.policeOfficers) {
       if (cop.cooldown > 0) cop.cooldown = Math.max(0, cop.cooldown - dt);
-      if (cop.alertTimer > 0) cop.alertTimer = Math.max(0, cop.alertTimer - dt);
+      if (!modalOpen && cop.alertTimer > 0) cop.alertTimer = Math.max(0, cop.alertTimer - dt);
 
       // Unstick officer if ever overlapping a solid wall/glass/shop tile
       const copTx = Math.max(0, Math.min(MAP_COLS - 1, Math.floor(cop.x / TILE_SIZE)));
@@ -5228,6 +5265,7 @@ export class GameEngine {
       if (!policeOnDuty && cop.state === 'PATROL') continue;
 
       if (cop.state === 'INSPECTING') {
+        if (modalOpen) continue;
         cop.inspectTimer = Math.max(0, cop.inspectTimer - dt);
         if (cop.inspectTimer <= 0) {
           cop.state = 'PATROL';
@@ -5308,8 +5346,10 @@ export class GameEngine {
       }
 
       if (cop.state === 'APPROACHING') {
+        // Freeze chase while player is inside a modal (e.g. buying in Back Alley)
+        if (modalOpen) continue;
         const playerDist = Math.hypot(this.player.x - cop.x, this.player.y - cop.y);
-        if (playerDist > 420 || cop.alertTimer <= 0 || insideShop) {
+        if (playerDist > 340 || cop.alertTimer <= 0 || insideShop) {
           cop.state = 'PATROL';
           cop.alertTimer = 0;
           for (const other of this.policeOfficers) {
@@ -5318,7 +5358,7 @@ export class GameEngine {
           this.toast('Polis patrulundan yayınmağı bacardın!', 'ok');
           continue;
         }
-        if (playerDist < 42) {
+        if (playerDist < 34) {
           cop.state = 'INSPECTING';
           cop.inspectTimer = 1.6;
           cop.alertTimer = 3.0;
@@ -5327,7 +5367,7 @@ export class GameEngine {
         }
         const path = findPath(this.map.solid, TILE_SIZE, cop, this.player);
         const nextPt = path[0] ?? this.player;
-        this.moveNpcAvoidingWalls(cop, nextPt.x, nextPt.y, 102, dt);
+        this.moveNpcAvoidingWalls(cop, nextPt.x, nextPt.y, 84, dt);
         continue;
       }
 
@@ -5336,7 +5376,7 @@ export class GameEngine {
         const dx = target.x - cop.x;
         const dy = target.y - cop.y;
         const dist = Math.hypot(dx, dy);
-        if (dist <= 8) {
+        if (dist <= 10) {
           cop.wpIndex = (cop.wpIndex + 1) % cop.waypoints.length;
         } else {
           const prevX = cop.x;
@@ -5346,7 +5386,12 @@ export class GameEngine {
             const route = findPath(this.map.solid, TILE_SIZE, cop, target);
             const nextPt = route[0];
             if (nextPt) {
+              const bX = cop.x;
+              const bY = cop.y;
               this.moveNpcAvoidingWalls(cop, nextPt.x, nextPt.y, cop.speed, dt);
+              if (Math.hypot(cop.x - bX, cop.y - bY) < 0.2) {
+                cop.wpIndex = (cop.wpIndex + 1) % cop.waypoints.length;
+              }
             } else {
               cop.wpIndex = (cop.wpIndex + 1) % cop.waypoints.length;
             }
@@ -5354,13 +5399,13 @@ export class GameEngine {
         }
       }
 
-      if (this.guideActive || insideShop || cop.cooldown > 0) continue;
+      if (modalOpen || insideShop || cop.cooldown > 0) continue;
 
       const playerDist = Math.hypot(this.player.x - cop.x, this.player.y - cop.y);
-      if (playerDist < 220) {
+      if (playerDist < 165) {
         const carriedIllegal = this.player.inventory.filter((i) => i.undocumented && !i.shelfPrice);
         if (carriedIllegal.length > 0) {
-          if (playerDist < 56) {
+          if (playerDist < 36) {
             cop.state = 'INSPECTING';
             cop.inspectTimer = 1.6;
             cop.alertTimer = 3.0;

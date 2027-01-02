@@ -21,6 +21,9 @@ export interface WorkbenchContext {
   player: PlayerState;
   multipliers: Record<string, number>;
   customer?: CustomerNPC;
+  nextFaultyItem?: HardwareItem;
+  remainingFaultyCount?: number;
+  onNextFaulty?: (uid: string) => void;
   onRefresh: () => void;
   onToast: (text: string, tone?: 'info' | 'ok' | 'danger') => void;
   onComplete: () => void;
@@ -277,7 +280,7 @@ export function renderWorkbenchModal(
   container: HTMLElement,
   ctx: WorkbenchContext
 ): void {
-  const { item, player, multipliers, customer } = ctx;
+  const { item, player, multipliers, customer, nextFaultyItem, remainingFaultyCount = 0 } = ctx;
   ensureDiagnosticState(item);
 
   const actualSpec = getSpec(item.specId);
@@ -438,6 +441,28 @@ export function renderWorkbenchModal(
                   : ''
               }
               ${
+                !customer && item.fault === 'NONE'
+                  ? nextFaultyItem
+                    ? `<div style="margin-top:10px;padding:9px 10px;border-radius:12px;border:1px solid rgba(74,222,128,0.45);background:rgba(22,163,74,0.14);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                        <div style="font-size:12px;color:#dcfce7;">
+                          <strong>Hazırdır!</strong> Daha <strong>${remainingFaultyCount}</strong> xarab detal qalıb.
+                        </div>
+                        <button class="btn-success" id="btn-next-faulty" data-next-uid="${nextFaultyItem.uid}" style="padding:6px 12px;font-size:12px;">
+                          Növbəti: ${getDisplaySpecName(nextFaultyItem)} →
+                        </button>
+                      </div>`
+                    : `<div style="margin-top:10px;padding:8px 10px;border-radius:12px;border:1px solid rgba(74,222,128,0.32);background:rgba(22,163,74,0.1);font-size:12px;color:#bbf7d0;">
+                        Anbarda başqa xarab detal qalmayıb.
+                      </div>`
+                  : !customer && nextFaultyItem
+                    ? `<div style="margin-top:8px;">
+                        <button id="btn-next-faulty" data-next-uid="${nextFaultyItem.uid}" style="width:100%;font-size:11.5px;border-color:rgba(255,167,38,0.45);color:#fde68a;">
+                          Digər xarab detalı düzəlt (${remainingFaultyCount}) →
+                        </button>
+                      </div>`
+                    : ''
+              }
+              ${
                 needsSupply
                   ? `<div style="margin-top:8px;">
                       <button id="btn-nav-ws-wb" style="width:100%;font-size:11.5px;border-color:rgba(56,189,248,0.45);color:#e0f2fe;">
@@ -576,6 +601,11 @@ export function renderWorkbenchModal(
 
   container.querySelector('#btn-reject-cust')?.addEventListener('click', () => {
     ctx.onReject?.();
+  });
+
+  container.querySelector('#btn-next-faulty')?.addEventListener('click', (ev) => {
+    const uid = (ev.currentTarget as HTMLButtonElement).dataset.nextUid;
+    if (uid) ctx.onNextFaulty?.(uid);
   });
 
   container.querySelector('#btn-nav-ws-wb')?.addEventListener('click', () => {
