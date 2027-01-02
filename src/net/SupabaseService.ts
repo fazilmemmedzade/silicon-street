@@ -16,6 +16,7 @@ import {
   GameSnapshot,
   HardwareItem,
   LeaderboardEntry,
+  MoneyTransferPayload,
   NetworkStatus,
   PlayerState,
   PublicListing,
@@ -28,6 +29,7 @@ import {
 const CONFIG_KEY = 'silicon_street_supabase_cfg_v1';
 const SESSION_TOKEN_KEY = 'silicon_street_auth_token_v1';
 const LOCAL_ACCOUNTS_KEY = 'silicon_street_local_accounts_v1';
+const LOCAL_PENDING_TRANSFERS_KEY = 'silicon_street_local_pending_transfers_v1';
 
 interface StoredConfig {
   url: string;
@@ -81,6 +83,7 @@ export interface SupabaseCallbacks {
   onListingsSynced?: (listings: PublicListing[]) => void;
   onPlayerRenamed?: (ev: { accountId: string; oldUsername: string; newUsername: string }) => void;
   onStaleSave?: () => void;
+  onMoneyTransfer?: (transfer: MoneyTransferPayload) => void;
   onStatusChange: (status: NetworkStatus) => void;
 }
 
@@ -1450,6 +1453,12 @@ export class SupabaseService {
           const p = payload as { listingId: string; ownerId?: string; buyerId?: string };
           if (p?.listingId) this.callbacks.onListingRemoved(p.listingId, p.ownerId, p.buyerId);
         })
+        .on('broadcast', { event: 'money_transfer' }, ({ payload }) => {
+          const t = payload as MoneyTransferPayload;
+          if (t?.id && t.toUsername && t.amount > 0) {
+            this.callbacks.onMoneyTransfer?.(t);
+          }
+        })
         .on(
           'postgres_changes',
           { event: '*', schema: 'public', table: 'shop_listings' },
@@ -1868,5 +1877,139 @@ export class SupabaseService {
         })
         .then(() => undefined, () => undefined);
     }
+  }
+
+  public async verifyPlayerAccount(
+    targetUsername: string
+  ): Promise<{ ok: boolean; accountId?: string; username?: string; error?: string }> {
+    const clean = targetUsername.trim();
+    if (!clean) {
+      return { ok: false, error: 'Alıcı seçilməyib.' };
+    }
+    const list = await this.fetchLeaderboard(200);
+    const match = list.find((e) => e.username.trim().toLowerCase() === clean.toLowerCase());
+    if (!match) {
+      return { ok: false, error: `"${clean}" adlı oyunçu hesabı tapılmadı.` };
+    }
+    return { ok: true, accountId: match.accountId, username: match.username };
+  }
+
+  public consumeLocalPendingTransfers(
+    accountId: string,
+    username: string
+  ): MoneyTransferPayload[] {
+    try {
+      const raw = localStorage.getItem(LOCAL_PENDING_TRANSFERS_KEY);
+      if (!raw) return [];
+      const all = JSON.parse(raw) as MoneyTransferPayload[];
+      if (!Array.isArray(all) || all.length === 0) return [];
+      const mine: MoneyTransferPayload[] = [];
+      const rest: MoneyTransferPayload[] = [];
+      const lower = username.trim().toLowerCase();
+      for (const tx of all) {
+        if (
+          (tx.toId && tx.toId === accountId) ||
+          tx.toUsername.trim().toLowerCase() === lower
+        ) {
+          mine.push(tx);
+        } else {
+          rest.push(tx);
+        }
+      }
+      if (mine.length > 0) {
+        localStorage.setItem(LOCAL_PENDING_TRANSFERS_KEY, JSON.stringify(rest));
+      }
+      return mine;
+    } catch {
+      return [];
+    }
+  }
+
+  public async sendMoneyTransfer(
+    transfer: MoneyTransferPayload
+  ): Promise<{ ok: boolean; mode: 'ONLINE' | 'LOCAL'; error?: string }> {
+    const safeNote = transfer.note ? censorProfanity(transfer.note.trim()).slice(0, 60) : '';
+    const kind = transfer.kind ?? 'NORMAL';
+    const dueDate = kind === 'DEBT' && transfer.dueDate ? transfer.dueDate.split('T')[0].trim() : '';
+    const payload: MoneyTransferPayload = {
+      ...transfer,
+      kind,
+      dueDate: dueDate || undefined,
+      note: safeNote || undefined,
+    };
+    const kindTag =
+      kind === 'DEBT'
+        ? ` [Borc${dueDate ? ` · son: ${dueDate}` : ''}]`
+        : kind === 'GIFT'
+          ? ' [Hədiyyə]'
+          : '';
+    const summaryText = `🏦 [Bank] ${payload.fromName} → ${payload.toUsername}: ${payload.amount} ₼${kindTag}${
+      payload.note ? ` · ${payload.note}` : ''
+    }`;
+
+    if (this.channel && this.status.connected) {
+      void this.channel.send({ type: 'broadcast', event: 'money_transfer', payload });
+      if (this.client) {
+        await this.client
+          .from('trade_messages')
+          .insert({
+            id: payload.id,
+            sender_id: payload.fromId,
+            sender_name: payload.fromName,
+            text: summaryText,
+            kind: 'TRADE',
+          })
+          .then(() => undefined, () => undefined);
+      }
+      return { ok: true, mode: 'ONLINE' };
+    }
+
+    const list = readLocalAccounts();
+    const target = list.find(
+      (a) =>
+        (payload.toId && a.id === payload.toId) ||
+        a.username.trim().toLowerCase() === payload.toUsername.trim().toLowerCase()
+    );
+    if (!target) {
+      return {
+        ok: false,
+        mode: 'LOCAL',
+        error: `"${payload.toUsername}" adlı oyunçu hesabı tapılmadı.`,
+      };
+    }
+
+    if (target.saveJson?.player) {
+      const claimed = target.saveJson.player.claimedTransferIds ?? [];
+      if (!claimed.includes(payload.id)) {
+        claimed.push(payload.id);
+        if (claimed.length > 200) claimed.splice(0, claimed.length - 200);
+        target.saveJson.player.claimedTransferIds = claimed;
+        target.saveJson.player.cash += payload.amount;
+        const hist = target.saveJson.player.bankHistory ?? [];
+        hist.push({
+          id: payload.id,
+          direction: 'RECEIVED',
+          peerName: payload.fromName,
+          amount: payload.amount,
+          kind: payload.kind,
+          dueDate: payload.dueDate,
+          note: payload.note,
+          timestamp: payload.timestamp,
+        });
+        if (hist.length > 50) hist.splice(0, hist.length - 50);
+        target.saveJson.player.bankHistory = hist;
+        writeLocalAccounts(list);
+      }
+    } else {
+      try {
+        const raw = localStorage.getItem(LOCAL_PENDING_TRANSFERS_KEY);
+        const queue = raw ? (JSON.parse(raw) as MoneyTransferPayload[]) : [];
+        queue.push(payload);
+        localStorage.setItem(LOCAL_PENDING_TRANSFERS_KEY, JSON.stringify(queue));
+      } catch {
+        // ignore
+      }
+    }
+    return { ok: true, mode: 'LOCAL' };
   }
 }

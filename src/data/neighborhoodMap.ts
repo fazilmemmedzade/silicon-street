@@ -1,12 +1,12 @@
 import { MapZone, ShopPlot } from '../types/models';
 
 export const TILE_SIZE = 32;
-export const MAP_COLS = 97;
+export const MAP_COLS = 108;
 export const MAP_ROWS = 58;
 export const WORLD_WIDTH = MAP_COLS * TILE_SIZE;
 export const WORLD_HEIGHT = MAP_ROWS * TILE_SIZE;
 export const MAX_BRANCHES_PER_ACCOUNT = 5;
-export const TOTAL_PLOTS_COUNT = 42;
+export const TOTAL_PLOTS_COUNT = 45;
 
 // Tile codes:
 // 0 = grass/park, 1 = asphalt road, 2 = sidewalk, 3 = building wall, 4 = shop floor
@@ -90,10 +90,11 @@ export function sampleCubicBezier(
 }
 
 export const MAP_ZONES: MapZone[] = [
-  { id: 'WHOLESALE', title: 'Topdan Anbar', x: 3, y: 43, w: 10, h: 7, doorTileX: 7, doorTileY: 43 },
-  { id: 'CUSTOMS', title: 'Gömrük Meydanı', x: 47, y: 12, w: 18, h: 10 },
-  { id: 'BACK_ALLEY', title: 'Arxa Küçə (20:00+)', x: 23, y: 50, w: 10, h: 7 },
-  { id: 'PARK', title: 'Məhəllə Parkı', x: 47, y: 29, w: 9, h: 8 },
+  { id: 'WHOLESALE', title: 'Topdan Anbar', x: 14, y: 43, w: 10, h: 7, doorTileX: 18, doorTileY: 43 },
+  { id: 'BANK', title: 'Bank', x: 3, y: 43, w: 9, h: 7, doorTileX: 7, doorTileY: 43 },
+  { id: 'CUSTOMS', title: 'Gömrük Meydanı', x: 58, y: 12, w: 18, h: 10 },
+  { id: 'BACK_ALLEY', title: 'Arxa Küçə (20:00+)', x: 34, y: 50, w: 10, h: 7 },
+  { id: 'PARK', title: 'Məhəllə Parkı', x: 58, y: 29, w: 9, h: 8 },
 ];
 
 export const DISTRICT_LABELS_AZ: Record<ShopPlot['district'], string> = {
@@ -123,11 +124,11 @@ export function createInitialPlots(
       plotId: 1,
       district: 'USTALAR_DONGESI',
       title: 'Obyekt #1',
-      x: 4,
+      x: 15,
       y: 4,
       w: 8,
       h: 6,
-      doorTileX: 7,
+      doorTileX: 18,
       doorTileY: 9,
       rentPerDay: 90,
       purchaseDeposit: 750,
@@ -151,11 +152,11 @@ export function createInitialPlots(
       plotId: 2,
       district: 'USTALAR_DONGESI',
       title: 'Obyekt #2',
-      x: 14,
+      x: 25,
       y: 4,
       w: 8,
       h: 6,
-      doorTileX: 17,
+      doorTileX: 28,
       doorTileY: 9,
       rentPerDay: 110,
       purchaseDeposit: 850,
@@ -179,11 +180,11 @@ export function createInitialPlots(
       plotId: 3,
       district: 'USTALAR_DONGESI',
       title: 'Obyekt #3',
-      x: 24,
+      x: 35,
       y: 4,
       w: 8,
       h: 6,
-      doorTileX: 27,
+      doorTileX: 38,
       doorTileY: 9,
       rentPerDay: 120,
       purchaseDeposit: 950,
@@ -207,11 +208,11 @@ export function createInitialPlots(
       plotId: 4,
       district: 'USTALAR_DONGESI',
       title: 'Obyekt #4',
-      x: 34,
+      x: 45,
       y: 4,
       w: 8,
       h: 6,
-      doorTileX: 37,
+      doorTileX: 48,
       doorTileY: 9,
       rentPerDay: 130,
       purchaseDeposit: 1100,
@@ -237,11 +238,11 @@ export function createInitialPlots(
       plotId: 5,
       district: 'MERKEZI_PROSPEKT',
       title: 'Obyekt #5',
-      x: 4,
+      x: 15,
       y: 17,
       w: 8,
       h: 6,
-      doorTileX: 7,
+      doorTileX: 18,
       doorTileY: 17,
       rentPerDay: 180,
       purchaseDeposit: 1500,
@@ -265,11 +266,11 @@ export function createInitialPlots(
       plotId: 6,
       district: 'MERKEZI_PROSPEKT',
       title: 'Obyekt #6',
-      x: 14,
+      x: 25,
       y: 17,
       w: 8,
       h: 6,
-      doorTileX: 17,
+      doorTileX: 28,
       doorTileY: 17,
       rentPerDay: 210,
       purchaseDeposit: 1800,
@@ -293,11 +294,11 @@ export function createInitialPlots(
       plotId: 7,
       district: 'MERKEZI_PROSPEKT',
       title: 'Obyekt #7',
-      x: 24,
+      x: 35,
       y: 17,
       w: 8,
       h: 6,
-      doorTileX: 27,
+      doorTileX: 38,
       doorTileY: 17,
       rentPerDay: 240,
       purchaseDeposit: 2100,
@@ -321,11 +322,11 @@ export function createInitialPlots(
       plotId: 8,
       district: 'MERKEZI_PROSPEKT',
       title: 'Obyekt #8',
-      x: 34,
+      x: 45,
       y: 17,
       w: 8,
       h: 6,
-      doorTileX: 37,
+      doorTileX: 48,
       doorTileY: 17,
       rentPerDay: 220,
       purchaseDeposit: 1950,
@@ -351,11 +352,11 @@ export function createInitialPlots(
       plotId: 9,
       district: 'ARXA_KUCE',
       title: 'Obyekt #9',
-      x: 14,
+      x: 25,
       y: 30,
       w: 8,
       h: 6,
-      doorTileX: 17,
+      doorTileX: 28,
       doorTileY: 30,
       rentPerDay: 75,
       purchaseDeposit: 620,
@@ -379,11 +380,11 @@ export function createInitialPlots(
       plotId: 10,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #10',
-      x: 24,
+      x: 35,
       y: 30,
       w: 8,
       h: 6,
-      doorTileX: 27,
+      doorTileX: 38,
       doorTileY: 30,
       rentPerDay: 145,
       purchaseDeposit: 1250,
@@ -407,11 +408,11 @@ export function createInitialPlots(
       plotId: 11,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #11',
-      x: 34,
+      x: 45,
       y: 30,
       w: 8,
       h: 6,
-      doorTileX: 37,
+      doorTileX: 48,
       doorTileY: 30,
       rentPerDay: 160,
       purchaseDeposit: 1380,
@@ -435,11 +436,11 @@ export function createInitialPlots(
       plotId: 12,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #12',
-      x: 47,
+      x: 58,
       y: 4,
       w: 8,
       h: 6,
-      doorTileX: 50,
+      doorTileX: 61,
       doorTileY: 9,
       rentPerDay: 300,
       purchaseDeposit: 2700,
@@ -463,11 +464,11 @@ export function createInitialPlots(
       plotId: 13,
       district: 'ARXA_KUCE',
       title: 'Obyekt #13',
-      x: 4,
+      x: 15,
       y: 30,
       w: 8,
       h: 6,
-      doorTileX: 7,
+      doorTileX: 18,
       doorTileY: 30,
       rentPerDay: 95,
       purchaseDeposit: 780,
@@ -491,11 +492,11 @@ export function createInitialPlots(
       plotId: 14,
       district: 'ARXA_KUCE',
       title: 'Obyekt #14',
-      x: 14,
+      x: 25,
       y: 43,
       w: 8,
       h: 6,
-      doorTileX: 17,
+      doorTileX: 28,
       doorTileY: 43,
       rentPerDay: 115,
       purchaseDeposit: 920,
@@ -519,11 +520,11 @@ export function createInitialPlots(
       plotId: 15,
       district: 'MERKEZI_PROSPEKT',
       title: 'Obyekt #15',
-      x: 24,
+      x: 35,
       y: 43,
       w: 8,
       h: 6,
-      doorTileX: 27,
+      doorTileX: 38,
       doorTileY: 43,
       rentPerDay: 165,
       purchaseDeposit: 1420,
@@ -547,11 +548,11 @@ export function createInitialPlots(
       plotId: 16,
       district: 'MERKEZI_PROSPEKT',
       title: 'Obyekt #16',
-      x: 34,
+      x: 45,
       y: 43,
       w: 8,
       h: 6,
-      doorTileX: 37,
+      doorTileX: 48,
       doorTileY: 43,
       rentPerDay: 195,
       purchaseDeposit: 1680,
@@ -575,11 +576,11 @@ export function createInitialPlots(
       plotId: 17,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #17',
-      x: 47,
+      x: 58,
       y: 43,
       w: 8,
       h: 6,
-      doorTileX: 50,
+      doorTileX: 61,
       doorTileY: 43,
       rentPerDay: 230,
       purchaseDeposit: 2050,
@@ -603,11 +604,11 @@ export function createInitialPlots(
       plotId: 18,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #18',
-      x: 57,
+      x: 68,
       y: 43,
       w: 8,
       h: 6,
-      doorTileX: 60,
+      doorTileX: 71,
       doorTileY: 43,
       rentPerDay: 270,
       purchaseDeposit: 2450,
@@ -632,11 +633,11 @@ export function createInitialPlots(
       plotId: 19,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #19',
-      x: 57,
+      x: 68,
       y: 4,
       w: 8,
       h: 6,
-      doorTileX: 60,
+      doorTileX: 71,
       doorTileY: 9,
       rentPerDay: 260,
       purchaseDeposit: 2350,
@@ -660,11 +661,11 @@ export function createInitialPlots(
       plotId: 20,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #20',
-      x: 47,
+      x: 58,
       y: 17,
       w: 8,
       h: 6,
-      doorTileX: 50,
+      doorTileX: 61,
       doorTileY: 17,
       rentPerDay: 240,
       purchaseDeposit: 2150,
@@ -688,11 +689,11 @@ export function createInitialPlots(
       plotId: 21,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #21',
-      x: 57,
+      x: 68,
       y: 17,
       w: 8,
       h: 6,
-      doorTileX: 60,
+      doorTileX: 71,
       doorTileY: 17,
       rentPerDay: 250,
       purchaseDeposit: 2250,
@@ -716,11 +717,11 @@ export function createInitialPlots(
       plotId: 22,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #22',
-      x: 57,
+      x: 68,
       y: 30,
       w: 8,
       h: 6,
-      doorTileX: 60,
+      doorTileX: 71,
       doorTileY: 30,
       rentPerDay: 185,
       purchaseDeposit: 1620,
@@ -744,11 +745,11 @@ export function createInitialPlots(
       plotId: 23,
       district: 'ARXA_KUCE',
       title: 'Obyekt #23',
-      x: 4,
+      x: 15,
       y: 51,
       w: 8,
       h: 6,
-      doorTileX: 7,
+      doorTileX: 18,
       doorTileY: 51,
       rentPerDay: 85,
       purchaseDeposit: 720,
@@ -772,11 +773,11 @@ export function createInitialPlots(
       plotId: 24,
       district: 'ARXA_KUCE',
       title: 'Obyekt #24',
-      x: 14,
+      x: 25,
       y: 51,
       w: 8,
       h: 6,
-      doorTileX: 17,
+      doorTileX: 28,
       doorTileY: 51,
       rentPerDay: 105,
       purchaseDeposit: 880,
@@ -800,11 +801,11 @@ export function createInitialPlots(
       plotId: 25,
       district: 'MERKEZI_PROSPEKT',
       title: 'Obyekt #25',
-      x: 34,
+      x: 45,
       y: 51,
       w: 8,
       h: 6,
-      doorTileX: 37,
+      doorTileX: 48,
       doorTileY: 51,
       rentPerDay: 155,
       purchaseDeposit: 1320,
@@ -828,11 +829,11 @@ export function createInitialPlots(
       plotId: 26,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #26',
-      x: 47,
+      x: 58,
       y: 51,
       w: 8,
       h: 6,
-      doorTileX: 50,
+      doorTileX: 61,
       doorTileY: 51,
       rentPerDay: 175,
       purchaseDeposit: 1520,
@@ -856,11 +857,11 @@ export function createInitialPlots(
       plotId: 27,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #27',
-      x: 57,
+      x: 68,
       y: 51,
       w: 8,
       h: 6,
-      doorTileX: 60,
+      doorTileX: 71,
       doorTileY: 51,
       rentPerDay: 205,
       purchaseDeposit: 1780,
@@ -884,11 +885,11 @@ export function createInitialPlots(
       plotId: 28,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #28',
-      x: 67,
+      x: 78,
       y: 17,
       w: 8,
       h: 6,
-      doorTileX: 70,
+      doorTileX: 81,
       doorTileY: 17,
       rentPerDay: 280,
       purchaseDeposit: 2550,
@@ -912,11 +913,11 @@ export function createInitialPlots(
       plotId: 29,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #29',
-      x: 67,
+      x: 78,
       y: 4,
       w: 8,
       h: 6,
-      doorTileX: 70,
+      doorTileX: 81,
       doorTileY: 9,
       rentPerDay: 290,
       purchaseDeposit: 2650,
@@ -940,11 +941,11 @@ export function createInitialPlots(
       plotId: 30,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #30',
-      x: 67,
+      x: 78,
       y: 30,
       w: 8,
       h: 6,
-      doorTileX: 70,
+      doorTileX: 81,
       doorTileY: 30,
       rentPerDay: 215,
       purchaseDeposit: 1900,
@@ -968,11 +969,11 @@ export function createInitialPlots(
       plotId: 31,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #31',
-      x: 67,
+      x: 78,
       y: 43,
       w: 8,
       h: 6,
-      doorTileX: 70,
+      doorTileX: 81,
       doorTileY: 43,
       rentPerDay: 265,
       purchaseDeposit: 2400,
@@ -996,11 +997,11 @@ export function createInitialPlots(
       plotId: 32,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #32',
-      x: 67,
+      x: 78,
       y: 51,
       w: 8,
       h: 6,
-      doorTileX: 70,
+      doorTileX: 81,
       doorTileY: 51,
       rentPerDay: 225,
       purchaseDeposit: 1980,
@@ -1025,11 +1026,11 @@ export function createInitialPlots(
       plotId: 33,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #33',
-      x: 77,
+      x: 88,
       y: 4,
       w: 8,
       h: 6,
-      doorTileX: 80,
+      doorTileX: 91,
       doorTileY: 9,
       rentPerDay: 285,
       purchaseDeposit: 2580,
@@ -1053,11 +1054,11 @@ export function createInitialPlots(
       plotId: 34,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #34',
-      x: 87,
+      x: 98,
       y: 4,
       w: 8,
       h: 6,
-      doorTileX: 90,
+      doorTileX: 101,
       doorTileY: 9,
       rentPerDay: 295,
       purchaseDeposit: 2680,
@@ -1081,11 +1082,11 @@ export function createInitialPlots(
       plotId: 35,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #35',
-      x: 77,
+      x: 88,
       y: 17,
       w: 8,
       h: 6,
-      doorTileX: 80,
+      doorTileX: 91,
       doorTileY: 17,
       rentPerDay: 275,
       purchaseDeposit: 2480,
@@ -1109,11 +1110,11 @@ export function createInitialPlots(
       plotId: 36,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #36',
-      x: 87,
+      x: 98,
       y: 17,
       w: 8,
       h: 6,
-      doorTileX: 90,
+      doorTileX: 101,
       doorTileY: 17,
       rentPerDay: 290,
       purchaseDeposit: 2620,
@@ -1137,11 +1138,11 @@ export function createInitialPlots(
       plotId: 37,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #37',
-      x: 77,
+      x: 88,
       y: 30,
       w: 8,
       h: 6,
-      doorTileX: 80,
+      doorTileX: 91,
       doorTileY: 30,
       rentPerDay: 225,
       purchaseDeposit: 1980,
@@ -1165,11 +1166,11 @@ export function createInitialPlots(
       plotId: 38,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #38',
-      x: 87,
+      x: 98,
       y: 30,
       w: 8,
       h: 6,
-      doorTileX: 90,
+      doorTileX: 101,
       doorTileY: 30,
       rentPerDay: 235,
       purchaseDeposit: 2080,
@@ -1193,11 +1194,11 @@ export function createInitialPlots(
       plotId: 39,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #39',
-      x: 77,
+      x: 88,
       y: 43,
       w: 8,
       h: 6,
-      doorTileX: 80,
+      doorTileX: 91,
       doorTileY: 43,
       rentPerDay: 260,
       purchaseDeposit: 2350,
@@ -1221,11 +1222,11 @@ export function createInitialPlots(
       plotId: 40,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #40',
-      x: 87,
+      x: 98,
       y: 43,
       w: 8,
       h: 6,
-      doorTileX: 90,
+      doorTileX: 101,
       doorTileY: 43,
       rentPerDay: 270,
       purchaseDeposit: 2450,
@@ -1249,11 +1250,11 @@ export function createInitialPlots(
       plotId: 41,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #41',
-      x: 77,
+      x: 88,
       y: 51,
       w: 8,
       h: 6,
-      doorTileX: 80,
+      doorTileX: 91,
       doorTileY: 51,
       rentPerDay: 215,
       purchaseDeposit: 1920,
@@ -1277,11 +1278,11 @@ export function createInitialPlots(
       plotId: 42,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #42',
-      x: 87,
+      x: 98,
       y: 51,
       w: 8,
       h: 6,
-      doorTileX: 90,
+      doorTileX: 101,
       doorTileY: 51,
       rentPerDay: 230,
       purchaseDeposit: 2040,
@@ -1300,6 +1301,91 @@ export function createInitialPlots(
       wallColor: '#363d4a',
       awningColor: '#526578',
       floorTone: '#20252e',
+    },
+    // New left-side shops next to the upper-left rows (above the Bank)
+    {
+      plotId: 43,
+      district: 'USTALAR_DONGESI',
+      title: 'Obyekt #43',
+      x: 5,
+      y: 4,
+      w: 8,
+      h: 6,
+      doorTileX: 8,
+      doorTileY: 9,
+      rentPerDay: 95,
+      purchaseDeposit: 780,
+      trafficMultiplier: 1.05,
+      maxShelves: 5,
+      ownerId: null,
+      ownerName: '',
+      branchName: '',
+      specialty: 'UMUMI',
+      reputation: 40,
+      isPlayerOwned: false,
+      isRivalBot: false,
+      staff: { cashier: false, technician: false, manager: false },
+      ledger: mkLedger(),
+      roofAlpha: 1,
+      wallColor: '#36414f',
+      awningColor: '#526578',
+      floorTone: '#262b33',
+    },
+    {
+      plotId: 44,
+      district: 'MERKEZI_PROSPEKT',
+      title: 'Obyekt #44',
+      x: 5,
+      y: 17,
+      w: 8,
+      h: 6,
+      doorTileX: 8,
+      doorTileY: 17,
+      rentPerDay: 140,
+      purchaseDeposit: 1200,
+      trafficMultiplier: 1.35,
+      maxShelves: 6,
+      ownerId: null,
+      ownerName: '',
+      branchName: '',
+      specialty: 'UMUMI',
+      reputation: 40,
+      isPlayerOwned: false,
+      isRivalBot: false,
+      staff: { cashier: false, technician: false, manager: false },
+      ledger: mkLedger(),
+      roofAlpha: 1,
+      wallColor: '#3d4550',
+      awningColor: '#526578',
+      floorTone: '#272a2f',
+    },
+    {
+      plotId: 45,
+      district: 'USTALAR_DONGESI',
+      title: 'Obyekt #45',
+      x: 5,
+      y: 30,
+      w: 8,
+      h: 6,
+      doorTileX: 8,
+      doorTileY: 30,
+      rentPerDay: 105,
+      purchaseDeposit: 880,
+      trafficMultiplier: 1.15,
+      maxShelves: 5,
+      ownerId: null,
+      ownerName: '',
+      branchName: '',
+      specialty: 'UMUMI',
+      reputation: 40,
+      isPlayerOwned: false,
+      isRivalBot: false,
+      staff: { cashier: false, technician: false, manager: false },
+      ledger: mkLedger(),
+      roofAlpha: 1,
+      wallColor: '#383d46',
+      awningColor: '#526578',
+      floorTone: '#24262b',
     },
   ];
 
@@ -1432,43 +1518,43 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
   // Third horizontal avenue (y 38..40) separating Wholesale Depot from Row 4 shops
   fillRect(0, 38, MAP_COLS, 3, 1);
   // Vertical connecting road (x 43..45)
-  fillRect(43, 0, 3, MAP_ROWS, 1);
+  fillRect(54, 0, 3, MAP_ROWS, 1);
   // West vertical alley road (x 1..2)
   fillRect(1, 0, 2, MAP_ROWS, 1);
 
   // Crosswalks
   for (let i = 12; i <= 14; i++) {
-    tiles[i][8] = 7;
-    tiles[i][18] = 7;
-    tiles[i][28] = 7;
-    tiles[i][38] = 7;
-    tiles[i][50] = 7;
-    tiles[i][60] = 7;
-    tiles[i][70] = 7;
-    tiles[i][80] = 7;
-    tiles[i][90] = 7;
+    tiles[i][19] = 7;
+    tiles[i][29] = 7;
+    tiles[i][39] = 7;
+    tiles[i][49] = 7;
+    tiles[i][61] = 7;
+    tiles[i][71] = 7;
+    tiles[i][81] = 7;
+    tiles[i][91] = 7;
+    tiles[i][101] = 7;
   }
   for (let i = 25; i <= 27; i++) {
-    tiles[i][8] = 7;
-    tiles[i][18] = 7;
-    tiles[i][28] = 7;
-    tiles[i][38] = 7;
-    tiles[i][50] = 7;
-    tiles[i][60] = 7;
-    tiles[i][70] = 7;
-    tiles[i][80] = 7;
-    tiles[i][90] = 7;
+    tiles[i][19] = 7;
+    tiles[i][29] = 7;
+    tiles[i][39] = 7;
+    tiles[i][49] = 7;
+    tiles[i][61] = 7;
+    tiles[i][71] = 7;
+    tiles[i][81] = 7;
+    tiles[i][91] = 7;
+    tiles[i][101] = 7;
   }
   for (let i = 38; i <= 40; i++) {
-    tiles[i][8] = 7;
-    tiles[i][18] = 7;
-    tiles[i][28] = 7;
-    tiles[i][38] = 7;
-    tiles[i][50] = 7;
-    tiles[i][60] = 7;
-    tiles[i][70] = 7;
-    tiles[i][80] = 7;
-    tiles[i][90] = 7;
+    tiles[i][19] = 7;
+    tiles[i][29] = 7;
+    tiles[i][39] = 7;
+    tiles[i][49] = 7;
+    tiles[i][61] = 7;
+    tiles[i][71] = 7;
+    tiles[i][81] = 7;
+    tiles[i][91] = 7;
+    tiles[i][101] = 7;
   }
 
   // Green park border south
@@ -1478,24 +1564,51 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
   const ba = MAP_ZONES.find((z) => z.id === 'BACK_ALLEY')!;
   fillRect(ba.x, ba.y, ba.w, ba.h, 10);
 
-  // Wholesale Depot building (swapped to old Back Alley spot x=3..12, y=43..49, north door)
-  const ws = MAP_ZONES[0];
-  fillRect(ws.x, ws.y, ws.w, ws.h, 8);
-  for (let ry = ws.y; ry < ws.y + ws.h; ry++) {
-    for (let rx = ws.x; rx < ws.x + ws.w; rx++) {
-      const border = ry === ws.y || ry === ws.y + ws.h - 1 || rx === ws.x || rx === ws.x + ws.w - 1;
-      if (border) {
-        tiles[ry][rx] = 3;
-        solid[ry][rx] = true;
+  // Wholesale Depot (x=14..23, y=43..49) & separate Bank building to its LEFT (x=3..11, y=43..49)
+  for (const zoneId of ['WHOLESALE', 'BANK'] as const) {
+    const z = MAP_ZONES.find((m) => m.id === zoneId);
+    if (!z) continue;
+    fillRect(z.x, z.y, z.w, z.h, 8);
+    for (let ry = z.y; ry < z.y + z.h; ry++) {
+      for (let rx = z.x; rx < z.x + z.w; rx++) {
+        const border = ry === z.y || ry === z.y + z.h - 1 || rx === z.x || rx === z.x + z.w - 1;
+        if (border) {
+          tiles[ry][rx] = 3;
+          solid[ry][rx] = true;
+        }
       }
     }
-  }
-  tiles[ws.doorTileY!][ws.doorTileX!] = 6;
-  solid[ws.doorTileY!][ws.doorTileX!] = false;
-  for (const wx of [ws.doorTileX! - 2, ws.doorTileX! - 1, ws.doorTileX! + 1, ws.doorTileX! + 2]) {
-    if (wx > ws.x && wx < ws.x + ws.w - 1) {
-      tiles[ws.y][wx] = 5;
-      solid[ws.y][wx] = true;
+    tiles[z.doorTileY!][z.doorTileX!] = 6;
+    solid[z.doorTileY!][z.doorTileX!] = false;
+    for (const wx of [z.doorTileX! - 2, z.doorTileX! - 1, z.doorTileX! + 1, z.doorTileX! + 2]) {
+      if (wx > z.x && wx < z.x + z.w - 1) {
+        tiles[z.y][wx] = 5;
+        solid[z.y][wx] = true;
+      }
+    }
+    // Bank interior solid furniture (matches Renderer.drawBank layout):
+    // 4 teller stations along the back row (1 tile gap between), waiting benches,
+    // corner columns and the central Bankomat kiosk (one tile above the old desk spot).
+    if (zoneId === 'BANK') {
+      const tellerTy = z.y + z.h - 2;
+      const blocked: Array<[number, number]> = [
+        [z.x + 1, tellerTy],
+        [z.x + 3, tellerTy],
+        [z.x + 5, tellerTy],
+        [z.x + 7, tellerTy],
+        [z.x + 1, z.y + 2],
+        [z.x + 1, z.y + 3],
+        [z.x + z.w - 2, z.y + 2],
+        [z.x + z.w - 2, z.y + 3],
+        [z.x + 1, z.y + 1],
+        [z.x + z.w - 2, z.y + 1],
+        [z.x + Math.floor(z.w / 2), z.y + Math.floor(z.h / 2)],
+      ];
+      for (const [tx, ty] of blocked) {
+        if (ty > z.y && ty < z.y + z.h - 1 && tx > z.x && tx < z.x + z.w - 1) {
+          solid[ty][tx] = true;
+        }
+      }
     }
   }
 
@@ -1531,85 +1644,85 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
   // Props (trees, lamps, benches, trucks, shady spot)
   const props: WorldProp[] = [
     // Streetlamps along Avenue 1
-    { kind: 'LAMP', tx: 5, ty: 11 },
-    { kind: 'LAMP', tx: 15, ty: 11 },
-    { kind: 'LAMP', tx: 25, ty: 11 },
-    { kind: 'LAMP', tx: 35, ty: 11 },
-    { kind: 'LAMP', tx: 48, ty: 11 },
-    { kind: 'LAMP', tx: 63, ty: 11 },
-    { kind: 'LAMP', tx: 72, ty: 11 },
-    { kind: 'LAMP', tx: 11, ty: 15 },
-    { kind: 'LAMP', tx: 21, ty: 15 },
-    { kind: 'LAMP', tx: 31, ty: 15 },
-    { kind: 'LAMP', tx: 41, ty: 15 },
-    { kind: 'LAMP', tx: 54, ty: 15 },
-    { kind: 'LAMP', tx: 64, ty: 15 },
-    { kind: 'LAMP', tx: 74, ty: 15 },
-    // Streetlamps along Avenue 2
-    { kind: 'LAMP', tx: 11, ty: 28 },
-    { kind: 'LAMP', tx: 21, ty: 28 },
-    { kind: 'LAMP', tx: 31, ty: 28 },
-    { kind: 'LAMP', tx: 41, ty: 28 },
-    { kind: 'LAMP', tx: 54, ty: 28 },
-    { kind: 'LAMP', tx: 64, ty: 28 },
-    { kind: 'LAMP', tx: 73, ty: 28 },
-    // Streetlamps along Avenue 3
-    { kind: 'LAMP', tx: 6, ty: 41 },
-    { kind: 'LAMP', tx: 16, ty: 41 },
-    { kind: 'LAMP', tx: 26, ty: 41 },
-    { kind: 'LAMP', tx: 36, ty: 41 },
-    { kind: 'LAMP', tx: 48, ty: 41 },
-    { kind: 'LAMP', tx: 58, ty: 41 },
-    { kind: 'LAMP', tx: 73, ty: 41 },
+    { kind: 'LAMP', tx: 16, ty: 11 },
+    { kind: 'LAMP', tx: 26, ty: 11 },
+    { kind: 'LAMP', tx: 36, ty: 11 },
+    { kind: 'LAMP', tx: 46, ty: 11 },
+    { kind: 'LAMP', tx: 59, ty: 11 },
+    { kind: 'LAMP', tx: 74, ty: 11 },
     { kind: 'LAMP', tx: 83, ty: 11 },
-    { kind: 'LAMP', tx: 93, ty: 11 },
-    { kind: 'LAMP', tx: 83, ty: 28 },
-    { kind: 'LAMP', tx: 93, ty: 28 },
-    { kind: 'LAMP', tx: 83, ty: 41 },
-    { kind: 'LAMP', tx: 93, ty: 41 },
+    { kind: 'LAMP', tx: 22, ty: 15 },
+    { kind: 'LAMP', tx: 32, ty: 15 },
+    { kind: 'LAMP', tx: 42, ty: 15 },
+    { kind: 'LAMP', tx: 52, ty: 15 },
+    { kind: 'LAMP', tx: 65, ty: 15 },
+    { kind: 'LAMP', tx: 75, ty: 15 },
+    { kind: 'LAMP', tx: 85, ty: 15 },
+    // Streetlamps along Avenue 2
+    { kind: 'LAMP', tx: 22, ty: 28 },
+    { kind: 'LAMP', tx: 32, ty: 28 },
+    { kind: 'LAMP', tx: 42, ty: 28 },
+    { kind: 'LAMP', tx: 52, ty: 28 },
+    { kind: 'LAMP', tx: 65, ty: 28 },
+    { kind: 'LAMP', tx: 75, ty: 28 },
+    { kind: 'LAMP', tx: 84, ty: 28 },
+    // Streetlamps along Avenue 3
+    { kind: 'LAMP', tx: 17, ty: 41 },
+    { kind: 'LAMP', tx: 27, ty: 41 },
+    { kind: 'LAMP', tx: 37, ty: 41 },
+    { kind: 'LAMP', tx: 47, ty: 41 },
+    { kind: 'LAMP', tx: 59, ty: 41 },
+    { kind: 'LAMP', tx: 69, ty: 41 },
+    { kind: 'LAMP', tx: 84, ty: 41 },
+    { kind: 'LAMP', tx: 94, ty: 11 },
+    { kind: 'LAMP', tx: 104, ty: 11 },
+    { kind: 'LAMP', tx: 94, ty: 28 },
+    { kind: 'LAMP', tx: 104, ty: 28 },
+    { kind: 'LAMP', tx: 94, ty: 41 },
+    { kind: 'LAMP', tx: 104, ty: 41 },
 
     // Trees & Benches (kept strictly clear of all 42 plots, roads, park, and wholesale)
-    { kind: 'TREE', tx: 12, ty: 2 },
-    { kind: 'TREE', tx: 22, ty: 2 },
-    { kind: 'TREE', tx: 32, ty: 2 },
-    { kind: 'TREE', tx: 42, ty: 2 },
-    { kind: 'TREE', tx: 55, ty: 2 },
-    { kind: 'TREE', tx: 65, ty: 2 },
-    { kind: 'TREE', tx: 75, ty: 2 },
-    { kind: 'TREE', tx: 85, ty: 2 },
-    { kind: 'TREE', tx: 95, ty: 2 },
-    { kind: 'TREE', tx: 95, ty: 24 },
-    { kind: 'TREE', tx: 95, ty: 49 },
-    { kind: 'TREE', tx: 12, ty: 55 },
-    { kind: 'BENCH', tx: 12, ty: 11 },
-    { kind: 'BENCH', tx: 42, ty: 11 },
-    { kind: 'BENCH', tx: 76, ty: 11 },
-    { kind: 'BENCH', tx: 12, ty: 24 },
-    { kind: 'BENCH', tx: 32, ty: 24 },
-    { kind: 'BENCH', tx: 55, ty: 24 },
-    { kind: 'BENCH', tx: 68, ty: 24 },
-    { kind: 'BENCH', tx: 88, ty: 24 },
-    { kind: 'BENCH', tx: 64, ty: 37 },
-    { kind: 'TRASH', tx: 32, ty: 49 },
-    { kind: 'VAN', tx: 10, ty: 42 },
+    { kind: 'TREE', tx: 23, ty: 2 },
+    { kind: 'TREE', tx: 33, ty: 2 },
+    { kind: 'TREE', tx: 43, ty: 2 },
+    { kind: 'TREE', tx: 53, ty: 2 },
+    { kind: 'TREE', tx: 66, ty: 2 },
+    { kind: 'TREE', tx: 76, ty: 2 },
+    { kind: 'TREE', tx: 86, ty: 2 },
+    { kind: 'TREE', tx: 96, ty: 2 },
+    { kind: 'TREE', tx: 106, ty: 2 },
+    { kind: 'TREE', tx: 106, ty: 24 },
+    { kind: 'TREE', tx: 106, ty: 49 },
+    { kind: 'TREE', tx: 23, ty: 55 },
+    { kind: 'BENCH', tx: 23, ty: 11 },
+    { kind: 'BENCH', tx: 53, ty: 11 },
+    { kind: 'BENCH', tx: 87, ty: 11 },
+    { kind: 'BENCH', tx: 23, ty: 24 },
+    { kind: 'BENCH', tx: 43, ty: 24 },
+    { kind: 'BENCH', tx: 66, ty: 24 },
+    { kind: 'BENCH', tx: 79, ty: 24 },
+    { kind: 'BENCH', tx: 99, ty: 24 },
+    { kind: 'BENCH', tx: 75, ty: 37 },
+    { kind: 'TRASH', tx: 43, ty: 49 },
+    { kind: 'VAN', tx: 21, ty: 42 },
 
     // Back-alley shady vendors (swapped to old Park spot x=23..32, y=50..56)
-    { kind: 'SHADY_SPOT', tx: 25, ty: 52, label: 'GPU QAÇAQÇISI', dealerId: 'gpu' },
-    { kind: 'SHADY_SPOT', tx: 30, ty: 52, label: 'CPU / PLATA', dealerId: 'cpu' },
-    { kind: 'SHADY_SPOT', tx: 25, ty: 55, label: 'RAM / PSU / DISK', dealerId: 'core' },
-    { kind: 'SHADY_SPOT', tx: 30, ty: 55, label: 'GECƏ HURDASI', dealerId: 'scrap' },
-    { kind: 'CRATE', tx: 24, ty: 51 },
-    { kind: 'CRATE', tx: 31, ty: 51 },
+    { kind: 'SHADY_SPOT', tx: 36, ty: 52, label: 'GPU QAÇAQÇISI', dealerId: 'gpu' },
+    { kind: 'SHADY_SPOT', tx: 41, ty: 52, label: 'CPU / PLATA', dealerId: 'cpu' },
+    { kind: 'SHADY_SPOT', tx: 36, ty: 55, label: 'RAM / PSU / DISK', dealerId: 'core' },
+    { kind: 'SHADY_SPOT', tx: 41, ty: 55, label: 'GECƏ HURDASI', dealerId: 'scrap' },
+    { kind: 'CRATE', tx: 35, ty: 51 },
+    { kind: 'CRATE', tx: 42, ty: 51 },
 
     // Məhəllə Parkı (x=47..55, y=29..36): solda səliqəli oyun & kafe həyəti + fəvvarə, sağda Mini Aquapark
-    { kind: 'FOUNTAIN', tx: 48, ty: 32, label: 'FƏVVARƏ' },
-    { kind: 'AQUAPARK', tx: 52, ty: 30, label: 'AQUAPARK' },
-    { kind: 'PARK_SPOT', tx: 48, ty: 30, label: 'BƏXT ÇARXI · 150₼', parkActivityId: 'wheel' },
-    { kind: 'PARK_SPOT', tx: 50, ty: 30, label: 'RETRO ARKADA · 80₼', parkActivityId: 'arcade' },
-    { kind: 'PARK_SPOT', tx: 48, ty: 35, label: 'KAFE & ÇAY · 60₼', parkActivityId: 'cafe' },
-    { kind: 'PARK_SPOT', tx: 50, ty: 35, label: 'HƏDƏF TİR · 100₼', parkActivityId: 'shoot' },
+    { kind: 'FOUNTAIN', tx: 59, ty: 32, label: 'FƏVVARƏ' },
+    { kind: 'AQUAPARK', tx: 63, ty: 30, label: 'AQUAPARK' },
+    { kind: 'PARK_SPOT', tx: 59, ty: 30, label: 'BƏXT ÇARXI · 150₼', parkActivityId: 'wheel' },
+    { kind: 'PARK_SPOT', tx: 61, ty: 30, label: 'RETRO ARKADA · 80₼', parkActivityId: 'arcade' },
+    { kind: 'PARK_SPOT', tx: 59, ty: 35, label: 'KAFE & ÇAY · 60₼', parkActivityId: 'cafe' },
+    { kind: 'PARK_SPOT', tx: 61, ty: 35, label: 'HƏDƏF TİR · 100₼', parkActivityId: 'shoot' },
     // Mərkəzi Park girişində RTX 5090 Tədbir Stendi
-    { kind: 'RTX_5090_STAND', tx: 47, ty: 29, label: 'RTX 5090 TƏDBİRİ' },
+    { kind: 'RTX_5090_STAND', tx: 58, ty: 29, label: 'RTX 5090 TƏDBİRİ' },
   ];
 
   // Mark solid props

@@ -103,7 +103,7 @@ export function getOnboardingStepsForPlot(ownPlot?: ShopPlot): GuideStep[] {
       badge: '7 / 8 · PROSPEKT',
       title: 'Rəqiblər və Yeni Filiallar',
       description: 'Rəqib vitrinindən al, boş obyektlərdə yeni filial açıb işçi götür.',
-      focusX: 14 * TILE_SIZE,
+      focusX: 25 * TILE_SIZE,
       focusY: 19.5 * TILE_SIZE,
       boxW: 18 * TILE_SIZE,
       boxH: 7 * TILE_SIZE,

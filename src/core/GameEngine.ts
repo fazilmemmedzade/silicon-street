@@ -74,6 +74,7 @@ import {
   InteractTarget,
   LeaderboardEntry,
   MarketNewsEvent,
+  MoneyTransferPayload,
   NetworkStatus,
   PartCategory,
   PcPartsMap,
@@ -85,6 +86,7 @@ import {
   ShopPlot,
   StaffRole,
   TradeMessage,
+  TransferKind,
 } from '../types/models';
 import { renderPcBuilderModal } from '../ui/PcBuilderModal';
 import {
@@ -113,6 +115,7 @@ import {
   isRtx5090EventActive,
 } from '../data/eventConfig';
 import { FriendsTab, renderFriendsModal } from '../ui/FriendsModal';
+import { BankTab, MAX_BANK_LOAN, renderBankModal } from '../ui/BankModal';
 import { IdeasTab, renderIdeasModal } from '../ui/IdeasModal';
 import { LIGHTBULB_SVG, renderSkinMiniPreviewHtml, renderThemeMiniPreviewHtml, SNOWFLAKE_SVG, VIZIER_CROWN_SVG } from '../ui/AvatarPreview';
 import {
@@ -147,6 +150,7 @@ type ModalKind =
   | 'RIVAL_SHOP'
   | 'NETWORK'
   | 'LEADERBOARD'
+  | 'BANK'
   | 'FRIENDS'
   | 'IDEAS'
   | 'GIFT'
@@ -220,7 +224,7 @@ export class GameEngine {
     {
       id: 'police-1',
       name: 'Polis · Əli',
-      x: 18 * TILE_SIZE + 16,
+      x: 29 * TILE_SIZE + 16,
       y: 24.45 * TILE_SIZE,
       dir: 'right',
       walkFrame: 0,
@@ -231,16 +235,16 @@ export class GameEngine {
       inspectTimer: 0,
       wpIndex: 1,
       waypoints: [
-        { x: 14 * TILE_SIZE + 16, y: 24.45 * TILE_SIZE },
-        { x: 38 * TILE_SIZE + 16, y: 24.45 * TILE_SIZE },
-        { x: 38 * TILE_SIZE + 16, y: 28.5 * TILE_SIZE },
-        { x: 14 * TILE_SIZE + 16, y: 28.5 * TILE_SIZE },
+        { x: 25 * TILE_SIZE + 16, y: 24.45 * TILE_SIZE },
+        { x: 49 * TILE_SIZE + 16, y: 24.45 * TILE_SIZE },
+        { x: 49 * TILE_SIZE + 16, y: 28.5 * TILE_SIZE },
+        { x: 25 * TILE_SIZE + 16, y: 28.5 * TILE_SIZE },
       ],
     },
     {
       id: 'police-2',
       name: 'Polis · Tural',
-      x: 20 * TILE_SIZE + 16,
+      x: 31 * TILE_SIZE + 16,
       y: 37.45 * TILE_SIZE,
       dir: 'left',
       walkFrame: 0,
@@ -251,16 +255,16 @@ export class GameEngine {
       inspectTimer: 0,
       wpIndex: 0,
       waypoints: [
-        { x: 16 * TILE_SIZE + 16, y: 37.45 * TILE_SIZE },
-        { x: 16 * TILE_SIZE + 16, y: 41.5 * TILE_SIZE },
-        { x: 40 * TILE_SIZE + 16, y: 41.5 * TILE_SIZE },
-        { x: 40 * TILE_SIZE + 16, y: 37.45 * TILE_SIZE },
+        { x: 27 * TILE_SIZE + 16, y: 37.45 * TILE_SIZE },
+        { x: 27 * TILE_SIZE + 16, y: 41.5 * TILE_SIZE },
+        { x: 51 * TILE_SIZE + 16, y: 41.5 * TILE_SIZE },
+        { x: 51 * TILE_SIZE + 16, y: 37.45 * TILE_SIZE },
       ],
     },
     {
       id: 'police-3',
       name: 'Polis · Kamran',
-      x: 54 * TILE_SIZE + 16,
+      x: 65 * TILE_SIZE + 16,
       y: 24.45 * TILE_SIZE,
       dir: 'right',
       walkFrame: 0,
@@ -271,18 +275,18 @@ export class GameEngine {
       inspectTimer: 0,
       wpIndex: 1,
       waypoints: [
-        { x: 48 * TILE_SIZE + 16, y: 24.45 * TILE_SIZE },
-        { x: 92 * TILE_SIZE + 16, y: 24.45 * TILE_SIZE },
-        { x: 92 * TILE_SIZE + 16, y: 28.5 * TILE_SIZE },
-        { x: 48 * TILE_SIZE + 16, y: 28.5 * TILE_SIZE },
+        { x: 59 * TILE_SIZE + 16, y: 24.45 * TILE_SIZE },
+        { x: 103 * TILE_SIZE + 16, y: 24.45 * TILE_SIZE },
+        { x: 103 * TILE_SIZE + 16, y: 28.5 * TILE_SIZE },
+        { x: 59 * TILE_SIZE + 16, y: 28.5 * TILE_SIZE },
       ],
     },
     {
       id: 'police-4',
       name: 'Polis · Rəşad',
-      x: 22 * TILE_SIZE + 16,
+      x: 39 * TILE_SIZE + 16,
       y: 49.45 * TILE_SIZE,
-      dir: 'right',
+      dir: 'left',
       walkFrame: 0,
       speed: 50,
       cooldown: 0,
@@ -291,10 +295,10 @@ export class GameEngine {
       inspectTimer: 0,
       wpIndex: 1,
       waypoints: [
-        { x: 22 * TILE_SIZE + 16, y: 49.45 * TILE_SIZE },
-        { x: 42 * TILE_SIZE + 16, y: 49.45 * TILE_SIZE },
-        { x: 42 * TILE_SIZE + 16, y: 41.5 * TILE_SIZE },
-        { x: 22 * TILE_SIZE + 16, y: 41.5 * TILE_SIZE },
+        { x: 31 * TILE_SIZE + 16, y: 49.45 * TILE_SIZE },
+        { x: 49 * TILE_SIZE + 16, y: 49.45 * TILE_SIZE },
+        { x: 49 * TILE_SIZE + 16, y: 41.5 * TILE_SIZE },
+        { x: 31 * TILE_SIZE + 16, y: 41.5 * TILE_SIZE },
       ],
     },
   ];
@@ -348,6 +352,20 @@ export class GameEngine {
   private pendingUpdateNotice = false;
   private activeFriendsTab: FriendsTab = 'FRIENDS';
   private activeIdeasTab: IdeasTab = 'SUBMIT';
+  private activeBankTab: BankTab = 'TRANSFER';
+  private bankAccounts: LeaderboardEntry[] = [];
+  private bankLoading = false;
+  private bankSending = false;
+  private bankSelectedUsername: string | null = null;
+  private bankSearchQuery = '';
+  private bankAmountDraft = '';
+  private bankNoteDraft = '';
+  private bankKindDraft: TransferKind = 'NORMAL';
+  private bankDueDateDraft = '';
+  private bankLoanAmountDraft = '';
+  private bankRepayAmountDraft = '';
+  private bankError: string | null = null;
+  private debtCheckTimer = 5;
   private myIdeas: GameIdeaEntry[] = [];
   private founderIdeas: GameIdeaEntry[] = [];
   private ideasLoading = false;
@@ -664,6 +682,7 @@ export class GameEngine {
         soundEngine.errorBuzz();
         this.toast('Hesab başqa cihaz/tabda yenilənib! Dəyişiklikləri qorumaq üçün səhifəni yenilə.', 'danger');
       },
+      onMoneyTransfer: (transfer) => this.handleIncomingMoneyTransfer(transfer),
     });
     this.networkStatus = this.supabase.getStatus();
 
@@ -1088,9 +1107,17 @@ export class GameEngine {
       void this.refreshIdeasState();
     }
     this.toast(`Xoş gəldin, @${this.player.name}! Dükanın: ${myPlot.title}`, 'ok');
+    const localPendingTx = this.supabase.consumeLocalPendingTransfers(
+      this.player.id,
+      this.player.name
+    );
+    for (const tx of localPendingTx) {
+      this.handleIncomingMoneyTransfer(tx);
+    }
+    this.checkDebtDeadlines();
   }
 
-  private setWaypoint(dest: 'WHOLESALE' | 'OWN_SHOP' | 'BACK_ALLEY' | 'PARK' | 'CLEAR'): void {
+  private setWaypoint(dest: 'WHOLESALE' | 'BANK' | 'OWN_SHOP' | 'BACK_ALLEY' | 'PARK' | 'CLEAR'): void {
     if (dest === 'CLEAR') {
       this.activeWaypoint = null;
       this.toast('Yol göstəricisi söndürüldü.', 'info');
@@ -1105,6 +1132,17 @@ export class GameEngine {
         color: '#38bdf8',
       };
       this.toast('Topdan Anbar göstərildi — mavi oxu izlə!', 'ok');
+    } else if (dest === 'BANK') {
+      const bank = MAP_ZONES.find((z) => z.id === 'BANK');
+      if (bank) {
+        this.activeWaypoint = {
+          label: 'Bank (Pul Köçürməsi / 0% Kredit)',
+          x: (bank.x + bank.w / 2) * TILE_SIZE,
+          y: (bank.y + bank.h / 2) * TILE_SIZE,
+          color: '#f59e0b',
+        };
+        this.toast('Bank göstərildi — sarı oxu izlə!', 'ok');
+      }
     } else if (dest === 'OWN_SHOP') {
       const own = this.plots.find((p) => p.plotId === this.starterPlotId) ?? this.plots.find((p) => p.isPlayerOwned);
       if (own) {
@@ -1634,6 +1672,12 @@ export class GameEngine {
       plot.roofAlpha += (targetAlpha - plot.roofAlpha) * Math.min(1, dt * 8);
     }
 
+    this.debtCheckTimer -= dt;
+    if (this.debtCheckTimer <= 0) {
+      this.debtCheckTimer = 30;
+      this.checkDebtDeadlines();
+    }
+
     // Spawn customers for active owned plots
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
@@ -2085,6 +2129,20 @@ export class GameEngine {
       y: (deskY + 0.5) * TILE_SIZE,
     });
 
+    // Physical Bank Desk
+    const bank = MAP_ZONES.find((z) => z.id === 'BANK');
+    if (bank) {
+      const bDeskX = bank.x + Math.floor(bank.w / 2);
+      const bDeskY = bank.y + Math.floor(bank.h / 2) + 1;
+      consider({
+        type: 'BANK_DESK',
+        label: 'Bankomat',
+        subLabel: 'Pul göndər / 0% Kredit',
+        x: (bDeskX + 0.5) * TILE_SIZE,
+        y: (bDeskY + 0.5) * TILE_SIZE,
+      });
+    }
+
     // Shady Back-Alley Dealers (20:00+, 4 distinct dealers)
     if (this.isShadyActive()) {
       for (const p of this.map.props) {
@@ -2256,6 +2314,8 @@ export class GameEngine {
       this.openModal('ERP');
     } else if (t.type === 'WHOLESALE_DESK') {
       this.openModal('WHOLESALE');
+    } else if (t.type === 'BANK_DESK') {
+      this.openBank();
     } else if (t.type === 'SHADY_DEALER') {
       this.activeShadyDealerId = t.dealerId ?? 'gpu';
       this.openModal('SHADY');
@@ -2496,6 +2556,373 @@ export class GameEngine {
     this.leaderboardEntries = list;
     this.leaderboardLoading = false;
     if (this.activeModal === 'LEADERBOARD') this.renderActiveModal();
+  }
+
+  private openBank(): void {
+    this.bankError = null;
+    this.openModal('BANK');
+    void this.refreshBankAccounts();
+  }
+
+  private async refreshBankAccounts(): Promise<void> {
+    this.bankLoading = true;
+    if (this.activeModal === 'BANK') this.renderActiveModal();
+    const list = await this.supabase.fetchLeaderboard(200);
+    this.bankAccounts = list;
+    this.bankLoading = false;
+    if (this.activeModal === 'BANK') this.renderActiveModal();
+  }
+
+  private recordBankHistory(
+    id: string,
+    direction: 'SENT' | 'RECEIVED',
+    peerName: string,
+    amount: number,
+    timestamp: number,
+    note?: string,
+    kind?: TransferKind,
+    dueDate?: string
+  ): void {
+    const hist = this.player.bankHistory ?? [];
+    if (hist.some((h) => h.id === id)) return;
+    hist.push({ id, direction, peerName, amount, note, kind, dueDate, timestamp });
+    if (hist.length > 50) hist.splice(0, hist.length - 50);
+    this.player.bankHistory = hist;
+  }
+
+  private borrowFromBank(rawAmount: number): void {
+    this.bankError = null;
+    const amount = Math.floor(rawAmount);
+    const loanBal = Math.max(0, Math.floor(this.player.bankLoanBalance ?? 0));
+    const remaining = Math.max(0, MAX_BANK_LOAN - loanBal);
+
+    if (!Number.isFinite(amount) || amount < 1) {
+      this.bankError = 'Məbləğ ən azı 1 ₼ olmalıdır.';
+      this.renderActiveModal();
+      return;
+    }
+    if (amount > remaining) {
+      this.bankError = `Maksimum götürə biləcəyin məbləğ: ${remaining.toLocaleString('az-AZ')} ₼.`;
+      soundEngine.errorBuzz();
+      this.renderActiveModal();
+      return;
+    }
+
+    this.player.cash += amount;
+    this.player.bankLoanBalance = loanBal + amount;
+    this.bankLoanAmountDraft = '';
+    this.updateHud();
+    this.save(true);
+    soundEngine.cashChime();
+    this.toast(`Bankdan ${amount.toLocaleString('az-AZ')} ₼ götürdün (0% faiz).`, 'ok');
+    if (this.activeModal === 'BANK') this.renderActiveModal();
+  }
+
+  private repayBankLoan(rawAmount: number): void {
+    this.bankError = null;
+    const amount = Math.floor(rawAmount);
+    const loanBal = Math.max(0, Math.floor(this.player.bankLoanBalance ?? 0));
+
+    if (loanBal <= 0) {
+      this.bankError = 'Aktiv bank borcun yoxdur.';
+      this.renderActiveModal();
+      return;
+    }
+    if (!Number.isFinite(amount) || amount < 1) {
+      this.bankError = 'Məbləğ ən azı 1 ₼ olmalıdır.';
+      this.renderActiveModal();
+      return;
+    }
+    const payAmt = Math.min(amount, loanBal);
+    if (this.player.cash < payAmt) {
+      this.bankError = `Kassada kifayət qədər pul yoxdur (${this.player.cash.toLocaleString('az-AZ')} ₼).`;
+      soundEngine.errorBuzz();
+      this.renderActiveModal();
+      return;
+    }
+
+    this.player.cash -= payAmt;
+    this.player.bankLoanBalance = Math.max(0, loanBal - payAmt);
+    this.bankRepayAmountDraft = '';
+    this.updateHud();
+    this.save(true);
+    soundEngine.cashChime();
+    this.toast(
+      this.player.bankLoanBalance === 0
+        ? `Bank borcunun hamısı (${payAmt.toLocaleString('az-AZ')} ₼) ödənildi!`
+        : `Bank borcundan ${payAmt.toLocaleString('az-AZ')} ₼ ödənildi (Qalıq: ${this.player.bankLoanBalance.toLocaleString('az-AZ')} ₼).`,
+      'ok'
+    );
+    if (this.activeModal === 'BANK') this.renderActiveModal();
+  }
+
+  private async sendMoneyFromBank(
+    targetUsername: string,
+    rawAmount: number,
+    note: string,
+    kind: TransferKind = 'NORMAL',
+    dueDate = ''
+  ): Promise<void> {
+    if (this.bankSending) return;
+    this.bankError = null;
+
+    const cleanTarget = targetUsername.trim();
+    const amount = Math.floor(rawAmount);
+
+    if (!cleanTarget) {
+      this.bankError = 'Əvvəlcə siyahıdan alıcı seç.';
+      this.renderActiveModal();
+      return;
+    }
+    if (cleanTarget.toLowerCase() === this.player.name.trim().toLowerCase()) {
+      this.bankError = 'Öz hesabına pul göndərə bilməzsən.';
+      this.renderActiveModal();
+      return;
+    }
+    if (!Number.isFinite(amount) || amount < 1) {
+      this.bankError = 'Köçürmə məbləği ən azı 1 ₼ olmalıdır.';
+      this.renderActiveModal();
+      return;
+    }
+    if (this.player.cash < amount) {
+      this.bankError = `Kassada kifayət qədər pul yoxdur (${this.player.cash.toLocaleString('az-AZ')} ₼).`;
+      this.renderActiveModal();
+      return;
+    }
+
+    this.bankSending = true;
+    if (this.activeModal === 'BANK') this.renderActiveModal();
+
+    const check = await this.supabase.verifyPlayerAccount(cleanTarget);
+    if (!check.ok || !check.username) {
+      this.bankSending = false;
+      this.bankSelectedUsername = null;
+      this.bankError = check.error ?? `"${cleanTarget}" adlı oyunçu hesabı tapılmadı.`;
+      soundEngine.errorBuzz();
+      this.toast(this.bankError, 'danger');
+      if (this.activeModal === 'BANK') this.renderActiveModal();
+      return;
+    }
+
+    const cleanDue =
+      kind === 'DEBT' && dueDate.trim() ? dueDate.split('T')[0].trim() : undefined;
+    const transfer: MoneyTransferPayload = {
+      id: nextUid('banktx'),
+      fromId: this.player.id,
+      fromName: this.player.name,
+      toId: check.accountId,
+      toUsername: check.username,
+      amount,
+      kind,
+      dueDate: cleanDue,
+      note: note.trim().slice(0, 60) || undefined,
+      timestamp: Date.now(),
+    };
+
+    const res = await this.supabase.sendMoneyTransfer(transfer);
+    this.bankSending = false;
+    if (!res.ok) {
+      this.bankError = res.error ?? 'Köçürmə alınmadı.';
+      soundEngine.errorBuzz();
+      this.toast(this.bankError, 'danger');
+      if (this.activeModal === 'BANK') this.renderActiveModal();
+      return;
+    }
+
+    this.player.cash -= amount;
+    this.recordBankHistory(
+      transfer.id,
+      'SENT',
+      check.username,
+      amount,
+      transfer.timestamp,
+      transfer.note,
+      transfer.kind,
+      transfer.dueDate
+    );
+    this.bankAmountDraft = '';
+    this.bankNoteDraft = '';
+    this.bankKindDraft = 'NORMAL';
+    this.bankDueDateDraft = '';
+    this.bankError = null;
+    this.updateHud();
+    this.save(true);
+    soundEngine.cashChime();
+    this.toast(
+      `Bank: ${check.username} hesabına ${amount.toLocaleString('az-AZ')} ₼ göndərildi.`,
+      'ok'
+    );
+    if (this.activeModal === 'BANK') {
+      this.renderActiveModal();
+      void this.refreshBankAccounts();
+    }
+  }
+
+  private handleIncomingMoneyTransfer(transfer: MoneyTransferPayload): void {
+    if (!transfer?.id || !transfer.toUsername) return;
+    if (transfer.fromId === this.player.id) return;
+
+    const isForMe =
+      (transfer.toId && transfer.toId === this.player.id) ||
+      transfer.toUsername.trim().toLowerCase() === this.player.name.trim().toLowerCase();
+    if (!isForMe) return;
+
+    const amount = Math.floor(Number(transfer.amount));
+    if (!Number.isFinite(amount) || amount < 1) return;
+
+    const claimed = this.player.claimedTransferIds ?? [];
+    if (claimed.includes(transfer.id)) return;
+
+    claimed.push(transfer.id);
+    if (claimed.length > 200) claimed.splice(0, claimed.length - 200);
+    this.player.claimedTransferIds = claimed;
+
+    this.player.cash += amount;
+    this.recordBankHistory(
+      transfer.id,
+      'RECEIVED',
+      transfer.fromName,
+      amount,
+      transfer.timestamp || Date.now(),
+      transfer.note,
+      transfer.kind,
+      transfer.dueDate
+    );
+    this.updateHud();
+    this.save(true);
+    soundEngine.cashChime();
+    this.toast(
+      `Bank: ${transfer.fromName} sənə ${amount.toLocaleString('az-AZ')} ₼ göndərdi!`,
+      'ok'
+    );
+    this.checkDebtDeadlines();
+
+    if (this.activeModal === 'BANK') {
+      this.renderActiveModal();
+    }
+  }
+
+  private computeDebtPenalty(amount: number): number {
+    return Math.max(5, Math.min(35, Math.round(5 + amount / 300)));
+  }
+
+  private parseDueEndMs(dueDate: string): number {
+    const clean = dueDate.split('T')[0];
+    const m = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return NaN;
+    return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59, 59, 999).getTime();
+  }
+
+  private checkDebtDeadlines(): void {
+    const hist = this.player.bankHistory;
+    if (!hist || hist.length === 0) return;
+    const now = Date.now();
+    const oneDayMs = 24 * 60 * 60 * 1000;
+    let changed = false;
+
+    for (const h of hist) {
+      if (h.direction !== 'RECEIVED' || h.kind !== 'DEBT' || !h.dueDate || h.settled) continue;
+      const dueMs = this.parseDueEndMs(h.dueDate);
+      if (!Number.isFinite(dueMs)) continue;
+      const remainingMs = dueMs - now;
+      const displayDate = h.dueDate.split('T')[0];
+
+      if (remainingMs <= 0 && !h.penalized) {
+        const penalty = this.computeDebtPenalty(h.amount);
+        h.penalized = true;
+        h.warnedSoon = true;
+        this.player.reputation = Math.max(0, this.player.reputation - penalty);
+        soundEngine.errorBuzz();
+        this.toast(
+          `Borc gecikdi! ${h.peerName} üçün ${h.amount.toLocaleString('az-AZ')} ₼ borcun vaxtı bitdi (-${penalty} etibar).`,
+          'danger'
+        );
+        changed = true;
+      } else if (remainingMs > 0 && remainingMs <= oneDayMs && !h.warnedSoon) {
+        h.warnedSoon = true;
+        const hoursLeft = Math.max(1, Math.ceil(remainingMs / (60 * 60 * 1000)));
+        this.toast(
+          `Borc xəbərdarlığı! ${h.peerName} üçün ${h.amount.toLocaleString('az-AZ')} ₼ borca ~${hoursLeft} saat qalıb (${displayDate}).`,
+          'info'
+        );
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      this.updateHud();
+      this.save(true);
+      if (this.activeModal === 'BANK') this.renderActiveModal();
+    }
+  }
+
+  private async payDebtFromBank(recordId: string): Promise<void> {
+    if (this.bankSending) return;
+    const hist = this.player.bankHistory ?? [];
+    const rec = hist.find(
+      (h) => h.id === recordId && h.direction === 'RECEIVED' && h.kind === 'DEBT' && !h.settled
+    );
+    if (!rec) return;
+    if (this.player.cash < rec.amount) {
+      this.bankError = `Borcu ödəmək üçün kassada pul çatmır (${rec.amount.toLocaleString('az-AZ')} ₼ lazımdır).`;
+      soundEngine.errorBuzz();
+      this.renderActiveModal();
+      return;
+    }
+
+    this.bankSending = true;
+    this.bankError = null;
+    if (this.activeModal === 'BANK') this.renderActiveModal();
+
+    const check = await this.supabase.verifyPlayerAccount(rec.peerName);
+    if (!check.ok || !check.username) {
+      this.bankSending = false;
+      this.bankError = check.error ?? `"${rec.peerName}" hesabı tapılmadı.`;
+      soundEngine.errorBuzz();
+      if (this.activeModal === 'BANK') this.renderActiveModal();
+      return;
+    }
+
+    const transfer: MoneyTransferPayload = {
+      id: nextUid('banktx'),
+      fromId: this.player.id,
+      fromName: this.player.name,
+      toId: check.accountId,
+      toUsername: check.username,
+      amount: rec.amount,
+      kind: 'NORMAL',
+      note: 'Borc ödənişi',
+      timestamp: Date.now(),
+    };
+
+    const res = await this.supabase.sendMoneyTransfer(transfer);
+    this.bankSending = false;
+    if (!res.ok) {
+      this.bankError = res.error ?? 'Borc ödənişi alınmadı.';
+      soundEngine.errorBuzz();
+      if (this.activeModal === 'BANK') this.renderActiveModal();
+      return;
+    }
+
+    rec.settled = true;
+    this.player.cash -= rec.amount;
+    this.recordBankHistory(
+      transfer.id,
+      'SENT',
+      check.username,
+      rec.amount,
+      transfer.timestamp,
+      transfer.note,
+      'NORMAL'
+    );
+    this.updateHud();
+    this.save(true);
+    soundEngine.cashChime();
+    this.toast(`${check.username} üçün ${rec.amount.toLocaleString('az-AZ')} ₼ borc ödənildi.`, 'ok');
+    if (this.activeModal === 'BANK') {
+      this.renderActiveModal();
+      void this.refreshBankAccounts();
+    }
   }
 
   private async performLogout(): Promise<void> {
@@ -2773,6 +3200,84 @@ export class GameEngine {
         soundEngine.click();
         this.setWaypoint(dest);
         this.closeModal();
+      });
+    } else if (this.activeModal === 'BANK') {
+      titleEl.textContent = 'Bank';
+      const onlineSet = new Set<string>([
+        ...this.supabase.getOnlineUsernames(),
+        ...this.remoteOnlinePlayers
+          .filter((p) => !p.isBot)
+          .map((p) => p.name.trim().toLowerCase()),
+        this.player.name.trim().toLowerCase(),
+      ]);
+      renderBankModal(bodyEl, {
+        activeTab: this.activeBankTab,
+        playerName: this.player.name,
+        playerCash: this.player.cash,
+        bankLoanBalance: this.player.bankLoanBalance ?? 0,
+        accounts: this.bankAccounts,
+        onlineUsernames: onlineSet,
+        selectedUsername: this.bankSelectedUsername,
+        searchQuery: this.bankSearchQuery,
+        amountDraft: this.bankAmountDraft,
+        noteDraft: this.bankNoteDraft,
+        kindDraft: this.bankKindDraft,
+        dueDateDraft: this.bankDueDateDraft,
+        loanAmountDraft: this.bankLoanAmountDraft,
+        repayAmountDraft: this.bankRepayAmountDraft,
+        history: this.player.bankHistory ?? [],
+        loading: this.bankLoading,
+        sending: this.bankSending,
+        error: this.bankError,
+        onTabChange: (tab) => {
+          soundEngine.click();
+          this.activeBankTab = tab;
+          this.bankError = null;
+          this.renderActiveModal();
+        },
+        onRefresh: () => {
+          soundEngine.click();
+          void this.refreshBankAccounts();
+        },
+        onSearchChange: (q) => {
+          this.bankSearchQuery = q;
+          this.renderActiveModal();
+        },
+        onSelectRecipient: (username) => {
+          soundEngine.click();
+          this.bankSelectedUsername = username;
+          this.bankError = null;
+          this.renderActiveModal();
+        },
+        onDraftChange: (amount, note) => {
+          this.bankAmountDraft = amount;
+          this.bankNoteDraft = note;
+        },
+        onKindChange: (kind) => {
+          soundEngine.click();
+          this.bankKindDraft = kind;
+          if (kind !== 'DEBT') this.bankDueDateDraft = '';
+          this.renderActiveModal();
+        },
+        onDueDateChange: (dueDate) => {
+          this.bankDueDateDraft = dueDate;
+        },
+        onLoanDraftChange: (loanAmt, repayAmt) => {
+          this.bankLoanAmountDraft = loanAmt;
+          this.bankRepayAmountDraft = repayAmt;
+        },
+        onBorrow: (amount) => {
+          this.borrowFromBank(amount);
+        },
+        onRepay: (amount) => {
+          this.repayBankLoan(amount);
+        },
+        onSend: (targetUsername, amount, note, kind, dueDate) => {
+          void this.sendMoneyFromBank(targetUsername, amount, note, kind, dueDate);
+        },
+        onPayDebt: (recordId) => {
+          void this.payDebtFromBank(recordId);
+        },
       });
     } else if (this.activeModal === 'WHOLESALE') {
       titleEl.textContent = 'Topdan Anbar (Zavod Detalları)';
@@ -5718,6 +6223,27 @@ export class GameEngine {
     if (this.tradeMessages.length > 60) this.tradeMessages.shift();
     if (publish) void this.supabase.publishTradeMessage(msg);
     this.renderChat();
+
+    if (msg.id.startsWith('banktx-')) {
+      const m = msg.text.match(
+        /^🏦 \[Bank\] (.+?) → (.+?): (\d+) ₼(?:\s\[(Borc|Hədiyyə)(?:\s·\sson:\s([^\]\s]+))?\])?(?:\s·\s(.+))?$/
+      );
+      if (m) {
+        const parsedKind: TransferKind =
+          m[4] === 'Borc' ? 'DEBT' : m[4] === 'Hədiyyə' ? 'GIFT' : 'NORMAL';
+        this.handleIncomingMoneyTransfer({
+          id: msg.id,
+          fromId: msg.senderId,
+          fromName: m[1],
+          toUsername: m[2],
+          amount: Number(m[3]),
+          kind: parsedKind,
+          dueDate: m[5],
+          note: m[6],
+          timestamp: msg.timestamp,
+        });
+      }
+    }
 
     if (!isHistory && !publish && msg.senderId !== this.player.id && msg.kind === 'CHAT') {
       soundEngine.click();

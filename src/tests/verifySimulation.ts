@@ -141,25 +141,25 @@ assert.equal(pc.stabilityRisk, 0, 'Sağlam sistemin riski 0 olmalıdır');
 console.log(`[OK] Sağlam PC yığıldı: ${pc.benchmarkScore} xal, ${pc.estFps1080p} FPS, ${pc.totalWatts}W`);
 
 // 5. Plots, Auction & Bargaining leverage
-assert.equal(MAP_COLS, 97, 'Xəritə eni 97 olmalıdır');
+assert.equal(MAP_COLS, 108, 'Xəritə eni 108 olmalıdır');
 assert.equal(MAP_ROWS, 58, 'Xəritə hündürlüyü 58 olmalıdır');
 const plots = createInitialPlots('p1', 'Fazil');
-assert.equal(plots.length, TOTAL_PLOTS_COUNT, '42 obyekt olmalıdır');
-assert.equal(TOTAL_PLOTS_COUNT, 42, 'TOTAL_PLOTS_COUNT 42 olmalıdır');
+assert.equal(plots.length, TOTAL_PLOTS_COUNT, '45 obyekt olmalıdır');
+assert.equal(TOTAL_PLOTS_COUNT, 45, 'TOTAL_PLOTS_COUNT 45 olmalıdır');
 assert.equal(MAX_BRANCHES_PER_ACCOUNT, 5, 'Bir hesabla max 5 filial olmalıdır');
 assert.equal(plots.filter((p) => p.isPlayerOwned).length, 1);
 assert.equal(plots.filter((p) => p.isRivalBot).length, 0, 'Bütün bot dükanları bağlı olmalıdır');
-assert.equal(plots.filter((p) => !p.ownerId).length, 41, 'Starterdən başqa bütün obyektlər satılıq/boş olmalıdır');
+assert.equal(plots.filter((p) => !p.ownerId).length, 44, 'Starterdən başqa bütün obyektlər satılıq/boş olmalıdır');
 
-// Verify 3-way zone swap positions
+// Verify zone positions on the expanded map
 const wsZone = MAP_ZONES.find((z) => z.id === 'WHOLESALE')!;
 const parkZone = MAP_ZONES.find((z) => z.id === 'PARK')!;
 const alleyZone = MAP_ZONES.find((z) => z.id === 'BACK_ALLEY')!;
-assert.equal(wsZone.x, 3, 'Topdan Anbar köhnə Arxa Küçə yerinə keçməlidir');
+assert.equal(wsZone.x, 14, 'Topdan Anbar Bankın sağında yerləşməlidir');
 assert.equal(wsZone.y, 43);
-assert.equal(parkZone.x, 47, 'Park köhnə Topdan Anbar yerinə keçməlidir');
+assert.equal(parkZone.x, 58, 'Park yeni xəritədə sağ tərəfdə olmalıdır');
 assert.equal(parkZone.y, 29);
-assert.equal(alleyZone.x, 23, 'Arxa Küçə köhnə Park yerinə keçməlidir');
+assert.equal(alleyZone.x, 34, 'Arxa Küçə yeni xəritədə cənub-mərkəzdə olmalıdır');
 assert.equal(alleyZone.y, 50);
 
 const rectsOverlap = (
