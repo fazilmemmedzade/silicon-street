@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://fazilmemmedzade.github.io/silicon-street/"><strong>Canlı Oyna →</strong></a>
+  <a href="https://silicon-street.vercel.app/"><strong>Canlı Oyna →</strong></a>
   ·
   <a href="#esas-mexanikalar">Əsas Mexanikalar</a>
   ·
