@@ -1368,7 +1368,7 @@ export function createInitialPlots(
       w: 8,
       h: 6,
       doorTileX: 8,
-      doorTileY: 35,
+      doorTileY: 30,
       rentPerDay: 105,
       purchaseDeposit: 880,
       trafficMultiplier: 1.15,
@@ -1586,15 +1586,25 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
         solid[z.y][wx] = true;
       }
     }
-    // 4 decorative seated bank teller booths are solid so player walks around them
+    // Bank interior solid furniture (matches Renderer.drawBank layout):
+    // 4 teller stations along the back row (1 tile gap between), waiting benches,
+    // corner columns and the central Bankomat kiosk (one tile above the old desk spot).
     if (zoneId === 'BANK') {
-      const tellerTiles = [
-        [z.x + 2, z.y + 2],
-        [z.x + z.w - 3, z.y + 2],
-        [z.x + 2, z.y + 4],
-        [z.x + z.w - 3, z.y + 4],
+      const tellerTy = z.y + z.h - 2;
+      const blocked: Array<[number, number]> = [
+        [z.x + 1, tellerTy],
+        [z.x + 3, tellerTy],
+        [z.x + 5, tellerTy],
+        [z.x + 7, tellerTy],
+        [z.x + 1, z.y + 2],
+        [z.x + 1, z.y + 3],
+        [z.x + z.w - 2, z.y + 2],
+        [z.x + z.w - 2, z.y + 3],
+        [z.x + 1, z.y + 1],
+        [z.x + z.w - 2, z.y + 1],
+        [z.x + Math.floor(z.w / 2), z.y + Math.floor(z.h / 2)],
       ];
-      for (const [tx, ty] of tellerTiles) {
+      for (const [tx, ty] of blocked) {
         if (ty > z.y && ty < z.y + z.h - 1 && tx > z.x && tx < z.x + z.w - 1) {
           solid[ty][tx] = true;
         }

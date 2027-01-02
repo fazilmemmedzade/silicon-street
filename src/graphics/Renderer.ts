@@ -27,7 +27,15 @@ import {
   SaboteurNPC,
   ShopPlot,
 } from '../types/models';
-import { ATLAS_SCALE, CHARACTER_PALETTES, SpriteAtlas } from './SpriteGenerator';
+import { ATLAS_SCALE, CHARACTER_PALETTES, CharacterPalette, SpriteAtlas } from './SpriteGenerator';
+
+// Classic navy-suit bank tellers standing behind the marble counters (facing the entrance)
+const BANK_TELLER_PALETTES: CharacterPalette[] = [
+  { skin: '#e6bd98', hair: '#1c1a18', jacket: '#1a2c52', shirt: '#f8fafc', pants: '#101a30', shoes: '#0a0d14' },
+  { skin: '#c99872', hair: '#2b1d12', jacket: '#1a2c52', shirt: '#f8fafc', pants: '#101a30', shoes: '#0a0d14' },
+  { skin: '#eccdae', hair: '#3d2c1e', jacket: '#1a2c52', shirt: '#f8fafc', pants: '#101a30', shoes: '#0a0d14' },
+  { skin: '#b9875f', hair: '#141312', jacket: '#1a2c52', shirt: '#f8fafc', pants: '#101a30', shoes: '#0a0d14' },
+];
 
 export interface RenderContextState {
   map: NeighborhoodMapData;
@@ -100,6 +108,8 @@ export class WorldRenderer {
   private gpsCacheKey = '';
   private gpsRoutePoints: Array<{ x: number; y: number }> = [];
   private waypointCancelRect: { x: number; y: number; w: number; h: number } | null = null;
+  private bankRoofAlpha = 1;
+  private lastRenderTimeSec = -1;
 
   constructor() {
     this.atlas = new SpriteAtlas();
@@ -317,14 +327,39 @@ export class WorldRenderer {
     const minRow = Math.max(0, Math.floor((state.cameraY - halfH) / TILE_SIZE));
     const maxRow = Math.min(MAP_ROWS - 1, Math.ceil((state.cameraY + halfH) / TILE_SIZE));
 
+    // Smooth roof fade for the physical Bank: closed from the street, opens up as the player walks inside
+    const dtRender =
+      this.lastRenderTimeSec < 0 ? 0.016 : Math.max(0, Math.min(0.1, state.timeSec - this.lastRenderTimeSec));
+    this.lastRenderTimeSec = state.timeSec;
+    const bankZone = MAP_ZONES.find((z) => z.id === 'BANK');
+    if (bankZone) {
+      const insideBank =
+        state.player.x >= bankZone.x * TILE_SIZE &&
+        state.player.x <= (bankZone.x + bankZone.w) * TILE_SIZE &&
+        state.player.y >= bankZone.y * TILE_SIZE + TILE_SIZE * 0.52 &&
+        state.player.y <= (bankZone.y + bankZone.h) * TILE_SIZE;
+      const targetRoofAlpha = insideBank ? 0 : 1;
+      this.bankRoofAlpha += (targetRoofAlpha - this.bankRoofAlpha) * Math.min(1, dtRender * 8);
+      if (Math.abs(targetRoofAlpha - this.bankRoofAlpha) < 0.015) this.bankRoofAlpha = targetRoofAlpha;
+    }
+    const guideRevealBank =
+      state.guideSpotlight != null && bankZone != null
+        ? state.guideSpotlight.x < (bankZone.x + bankZone.w) * TILE_SIZE &&
+          state.guideSpotlight.x + state.guideSpotlight.w > bankZone.x * TILE_SIZE &&
+          state.guideSpotlight.y < (bankZone.y + bankZone.h) * TILE_SIZE &&
+          state.guideSpotlight.y + state.guideSpotlight.h > bankZone.y * TILE_SIZE
+        : false;
+
     this.drawCachedWorldLayer(ctx, state.map, minCol, maxCol, minRow, maxRow);
     this.drawParkZone(ctx, state, tags, minCol, maxCol, minRow, maxRow);
     this.drawShopInteriors(ctx, state, tags, minCol, maxCol, minRow, maxRow);
     this.drawWholesaleInterior(ctx, state, tags);
+    this.drawBank(ctx, state, tags, minCol, maxCol, minRow, maxRow);
     this.drawProps(ctx, state, tags, minCol, maxCol, minRow, maxRow);
     this.drawGpsRoute(ctx, state);
     this.drawEntities(ctx, state, tags, minCol, maxCol, minRow, maxRow);
     this.drawShopRoofs(ctx, state, tags, minCol, maxCol, minRow, maxRow);
+    this.drawBankRoof(ctx, minCol, maxCol, minRow, maxRow, guideRevealBank ? 0 : this.bankRoofAlpha);
     this.collectZoneSigns(state, tags);
     this.drawInteractHighlight(ctx, state.interactTarget, state.timeSec);
     this.drawGuideSpotlight(ctx, state.guideSpotlight, state.timeSec);
@@ -1477,114 +1512,984 @@ export class WorldRenderer {
       accent: '#38bdf8',
       size: 'sign',
     });
+  }
 
+  /**
+   * Physical Bank branch — classical marble architecture.
+   * Always-visible exterior front facade (columns, arched windows, grand doorway, steps & topiaries)
+   * plus the banking hall interior (ivory marble floor, royal carpet runner, corner columns,
+   * waiting lounges, vault door, central Bankomat kiosk and 4 navy-suited tellers along the back
+   * counter row facing the entrance, spaced one tile apart).
+   */
+  private drawBank(
+    ctx: CanvasRenderingContext2D,
+    state: RenderContextState,
+    tags: ScreenTag[],
+    minCol: number,
+    maxCol: number,
+    minRow: number,
+    maxRow: number
+  ): void {
     const bank = MAP_ZONES.find((z) => z.id === 'BANK');
-    if (bank) {
-      const bDeskX = bank.x + Math.floor(bank.w / 2);
-      const bDeskY = bank.y + Math.floor(bank.h / 2) + 1;
-      // Subtle warm gold floor trim inside Bank
-      ctx.save();
-      ctx.fillStyle = 'rgba(245, 158, 11, 0.12)';
-      ctx.fillRect((bank.x + 1) * TILE_SIZE, (bank.y + 1) * TILE_SIZE, (bank.w - 2) * TILE_SIZE, (bank.h - 2) * TILE_SIZE);
+    if (!bank) return;
+    if (
+      bank.x + bank.w + 2 < minCol ||
+      bank.x - 2 > maxCol ||
+      bank.y + bank.h + 2 < minRow ||
+      bank.y - 2 > maxRow
+    ) {
+      return;
+    }
 
-      // 4 solid seated bank teller booths (exact tiles marked solid in neighborhoodMap.ts)
-      const booths: Array<{ tx: number; ty: number; dir: 'right' | 'left'; pal: number }> = [
-        { tx: bank.x + 2, ty: bank.y + 2, dir: 'right', pal: 1 },
-        { tx: bank.x + bank.w - 3, ty: bank.y + 2, dir: 'left', pal: 2 },
-        { tx: bank.x + 2, ty: bank.y + 4, dir: 'right', pal: 3 },
-        { tx: bank.x + bank.w - 3, ty: bank.y + 4, dir: 'left', pal: 4 },
-      ];
-      for (const b of booths) {
-        const bx = b.tx * TILE_SIZE;
-        const by = b.ty * TILE_SIZE;
-        const cy = by + TILE_SIZE / 2;
-        const isLeftSide = b.dir === 'right';
+    const S = TILE_SIZE;
+    const x0 = bank.x * S;
+    const y0 = bank.y * S;
+    const W = bank.w * S;
+    const H = bank.h * S;
+    const ix = x0 + S;
+    const iy = y0 + S;
+    const iw = W - S * 2;
+    const ih = H - S * 2;
+    const cx = x0 + W / 2;
+    const doorTileX = bank.doorTileX ?? bank.x + Math.floor(bank.w / 2);
+    const doorCx = (doorTileX + 0.5) * S;
+    const bDeskTx = bank.x + Math.floor(bank.w / 2);
+    const bDeskTy = bank.y + Math.floor(bank.h / 2);
 
-        // Soft floor shadow under booth
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
-        ctx.fillRect(bx + 2, by + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+    const fillCircle = (px: number, py: number, radius: number, color: string) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(px, py, radius, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    const strokeCircle = (px: number, py: number, radius: number, color: string, lw: number) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      ctx.arc(px, py, radius, 0, Math.PI * 2);
+      ctx.stroke();
+    };
 
-        // Office chair backrest behind the seated clerk (opposite side from aisle)
-        const chairX = isLeftSide ? bx + 1 : bx + TILE_SIZE - 8;
-        ctx.fillStyle = '#1f2937';
-        ctx.fillRect(chairX, cy - 8, 7, 16);
-        ctx.strokeStyle = '#374151';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(chairX, cy - 8, 7, 16);
+    ctx.save();
 
-        // Draw clerk's upper body facing the aisle ('right' or 'left'), clipped behind the desk
-        const clerkX = isLeftSide ? bx + 11 : bx + TILE_SIZE - 11;
-        ctx.save();
+    // ───────────────────────── 1. Warm travertine marble banking-hall floor ─────────────────────────
+    ctx.fillStyle = '#c3b192';
+    ctx.fillRect(ix, iy, iw, ih);
+    for (let ry = 0; ry < 5; ry++) {
+      for (let rx = 0; rx < 7; rx++) {
+        const fx = ix + rx * S;
+        const fy = iy + ry * S;
+        ctx.fillStyle = (rx + ry) % 2 === 0 ? '#cdbc9e' : '#b6a281';
+        ctx.fillRect(fx, fy, S, S);
+        // Soft marble veins
+        ctx.strokeStyle = 'rgba(96, 78, 52, 0.34)';
+        ctx.lineWidth = 0.7;
         ctx.beginPath();
-        ctx.rect(isLeftSide ? bx : bx + 14, by - 14, 18, TILE_SIZE + 14);
-        ctx.clip();
-        this.atlas.drawCharacter(ctx, clerkX, by + 24, b.dir, 0, CHARACTER_PALETTES[b.pal], 0.86);
-        ctx.restore();
-
-        // Wooden bank counter/desk facing the center aisle
-        const deskXPos = isLeftSide ? bx + 17 : bx + 2;
-        ctx.fillStyle = '#5c4028';
-        ctx.fillRect(deskXPos, by + 2, 13, TILE_SIZE - 4);
-        ctx.fillStyle = '#7c5838';
-        ctx.fillRect(deskXPos + 1, by + 3, 5, TILE_SIZE - 6);
-        ctx.strokeStyle = '#2d1e12';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(deskXPos + 0.5, by + 2.5, 12, TILE_SIZE - 5);
-
-        // Paper & mini terminal on desk
-        ctx.fillStyle = '#f1f5f9';
-        ctx.fillRect(deskXPos + 3, by + 6, 6, 5);
-        ctx.fillStyle = '#0f172a';
-        ctx.fillRect(deskXPos + 3, by + 18, 7, 6);
-        ctx.fillStyle = '#38bdf8';
-        ctx.fillRect(deskXPos + 4, by + 19, 5, 4);
-
-        // Translucent glass pane (ayna) along the aisle edge of the desk
-        const glassX = isLeftSide ? deskXPos + 10 : deskXPos;
-        ctx.fillStyle = 'rgba(147, 197, 253, 0.28)';
-        ctx.fillRect(glassX, by + 1, 3, TILE_SIZE - 2);
-        ctx.strokeStyle = 'rgba(191, 219, 254, 0.88)';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(glassX, by + 1, 3, TILE_SIZE - 2);
-        // Metal corner posts
-        ctx.fillStyle = '#94a3b8';
-        ctx.fillRect(glassX - 1, by, 5, 2);
-        ctx.fillRect(glassX - 1, by + TILE_SIZE - 2, 5, 2);
+        const v = (rx * 7 + ry * 3) % 4;
+        if (v === 0) {
+          ctx.moveTo(fx + 4, fy + 26);
+          ctx.quadraticCurveTo(fx + 14, fy + 16, fx + 27, fy + 7);
+        } else if (v === 1) {
+          ctx.moveTo(fx + 6, fy + 8);
+          ctx.quadraticCurveTo(fx + 16, fy + 17, fx + 26, fy + 24);
+        } else if (v === 2) {
+          ctx.moveTo(fx + 24, fy + 5);
+          ctx.quadraticCurveTo(fx + 14, fy + 12, fx + 9, fy + 27);
+        } else {
+          ctx.moveTo(fx + 5, fy + 15);
+          ctx.quadraticCurveTo(fx + 15, fy + 19, fx + 28, fy + 14);
+        }
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(84, 68, 44, 0.38)';
+        ctx.lineWidth = 0.6;
+        ctx.strokeRect(fx + 0.4, fy + 0.4, S - 0.8, S - 0.8);
       }
-      ctx.restore();
+    }
+    // Gold inlay frame around the marble floor
+    ctx.strokeStyle = '#b8913a';
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(ix + 2.5, iy + 2.5, iw - 5, ih - 5);
+    ctx.strokeStyle = 'rgba(255, 230, 176, 0.4)';
+    ctx.lineWidth = 0.7;
+    ctx.strokeRect(ix + 4.2, iy + 4.2, iw - 8.4, ih - 8.4);
 
-      // Center Bankomat counter
-      const atmPx = bDeskX * TILE_SIZE;
-      const atmPy = bDeskY * TILE_SIZE;
-      this.drawHiSprite(ctx, this.atlas.furniture.CASH_COUNTER, atmPx, atmPy);
+    // ───────────────────────── 2. Warm stone perimeter walls + vault door ─────────────────────────
+    const drawStoneWall = (wx: number, wy: number, ww: number, wh: number) => {
+      ctx.fillStyle = '#b6a485';
+      ctx.fillRect(wx, wy, ww, wh);
+      ctx.strokeStyle = 'rgba(68, 56, 38, 0.42)';
+      ctx.lineWidth = 0.7;
+      let row = 0;
+      for (let by = wy; by < wy + wh; by += 14, row++) {
+        if (by + 14 < wy + wh) {
+          ctx.beginPath();
+          ctx.moveTo(wx, by + 14.5);
+          ctx.lineTo(wx + ww, by + 14.5);
+          ctx.stroke();
+        }
+        for (let bx = wx + (row % 2 ? 8 : 20); bx < wx + ww; bx += 24) {
+          ctx.beginPath();
+          ctx.moveTo(bx + 0.5, Math.max(by, wy));
+          ctx.lineTo(bx + 0.5, Math.min(by + 14, wy + wh));
+          ctx.stroke();
+        }
+      }
+      ctx.strokeStyle = '#7d6b4c';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(wx + 0.5, wy + 0.5, ww - 1, wh - 1);
+    };
+    drawStoneWall(x0, iy, S, ih + S); // left wall
+    drawStoneWall(x0 + W - S, iy, S, ih + S); // right wall
+    drawStoneWall(x0, iy + ih, W, S); // back wall
+    // Navy + gold skirting along the inner wall edge
+    ctx.fillStyle = '#16294f';
+    ctx.fillRect(ix, iy, 3, ih);
+    ctx.fillRect(ix + iw - 3, iy, 3, ih);
+    ctx.fillRect(ix, iy + ih - 3, iw, 3);
+    ctx.fillStyle = '#c9a54a';
+    ctx.fillRect(ix + 3, iy, 1.1, ih);
+    ctx.fillRect(ix + iw - 4.1, iy, 1.1, ih);
+    ctx.fillRect(ix, iy + ih - 4.1, iw, 1.1);
+
+    // Vault door on the back wall, centred behind the hall
+    {
+      const vy = iy + ih + 16;
+      fillCircle(cx, vy, 14.2, '#8a6a2a');
+      fillCircle(cx, vy, 12.4, '#d7b25c');
+      fillCircle(cx, vy, 10.2, '#5d6b7c');
+      strokeCircle(cx, vy, 10.2, '#2f3945', 1);
+      strokeCircle(cx, vy, 7.4, 'rgba(201, 213, 225, 0.55)', 0.8);
       ctx.save();
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(atmPx + 5, atmPy + 5, 15, 11);
-      ctx.fillStyle = '#38bdf8';
-      ctx.fillRect(atmPx + 6, atmPy + 6, 13, 9);
-      ctx.fillStyle = '#f59e0b';
-      ctx.fillRect(atmPx + 22, atmPy + 7, 5, 3);
-      ctx.fillStyle = '#22c55e';
-      ctx.fillRect(atmPx + 22, atmPy + 12, 5, 4);
-      ctx.restore();
-
-      if (Math.hypot(state.player.x - (bDeskX + 0.5) * TILE_SIZE, state.player.y - (bDeskY + 0.5) * TILE_SIZE) < 220) {
-        tags.push({
-          wx: (bDeskX + 0.5) * TILE_SIZE,
-          wy: (bDeskY - 0.15) * TILE_SIZE,
-          text: 'Bankomat',
-          accent: '#f59e0b',
-          size: 'sm',
-        });
+      ctx.translate(cx, vy);
+      ctx.strokeStyle = '#c9d5e1';
+      ctx.lineWidth = 1.1;
+      for (let k = 0; k < 3; k++) {
+        ctx.rotate(Math.PI / 3);
+        ctx.beginPath();
+        ctx.moveTo(-8.4, 0);
+        ctx.lineTo(8.4, 0);
+        ctx.stroke();
       }
+      ctx.restore();
+      fillCircle(cx, vy, 3, '#8a6a2a');
+      fillCircle(cx, vy, 2.1, '#f0d27a');
+      // Hinges
+      ctx.fillStyle = '#c9a54a';
+      ctx.fillRect(cx - 21, vy - 6, 3.2, 4);
+      ctx.fillRect(cx - 21, vy + 2, 3.2, 4);
+      ctx.fillRect(cx + 17.8, vy - 6, 3.2, 4);
+      ctx.fillRect(cx + 17.8, vy + 2, 3.2, 4);
+    }
+
+    // ───────────────────────── 3. Royal carpet runner + ATM medallion ─────────────────────────
+    {
+      const runnerW = 26;
+      const runnerTop = iy + 1.5;
+      const runnerBottom = bDeskTy * S + 1;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
+      ctx.fillRect(doorCx - runnerW / 2 + 1.5, runnerTop, runnerW, runnerBottom - runnerTop);
+      ctx.fillStyle = '#17305e';
+      ctx.fillRect(doorCx - runnerW / 2, runnerTop, runnerW, runnerBottom - runnerTop);
+      ctx.fillStyle = '#c9a54a';
+      ctx.fillRect(doorCx - runnerW / 2 + 2.2, runnerTop, 1.1, runnerBottom - runnerTop);
+      ctx.fillRect(doorCx + runnerW / 2 - 3.3, runnerTop, 1.1, runnerBottom - runnerTop);
+      // Gold diamond pattern
+      for (let dy = runnerTop + 9; dy < runnerBottom - 3; dy += 12) {
+        ctx.save();
+        ctx.translate(doorCx, dy);
+        ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = '#e2bd63';
+        ctx.fillRect(-2.4, -2.4, 4.8, 4.8);
+        ctx.restore();
+      }
+      // Fringes
+      ctx.fillStyle = '#e2bd63';
+      for (let fx = doorCx - runnerW / 2; fx < doorCx + runnerW / 2; fx += 3) {
+        ctx.fillRect(fx, runnerTop - 1.5, 1.4, 1.6);
+      }
+      // Gold medallion ring around the Bankomat base
+      strokeCircle(cx, (bDeskTy + 0.5) * S, 21.5, 'rgba(184, 145, 58, 0.8)', 1.5);
+      strokeCircle(cx, (bDeskTy + 0.5) * S, 26, 'rgba(184, 145, 58, 0.35)', 1);
+    }
+
+    // ───────────────────────── 4. Classic interior marble columns ─────────────────────────
+    {
+      const drawInteriorColumn = (px: number, py: number) => {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+        ctx.beginPath();
+        ctx.ellipse(px + 1.5, py + 2.2, 16, 13.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        fillCircle(px, py, 15, '#b8913a');
+        fillCircle(px, py, 13.8, '#f0d27a');
+        const cg = ctx.createRadialGradient(px - 4.5, py - 4.5, 1.5, px, py, 13);
+        cg.addColorStop(0, '#f1e6cf');
+        cg.addColorStop(0.55, '#d6c5a5');
+        cg.addColorStop(1, '#a08e6f');
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.arc(px, py, 12.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(84, 68, 44, 0.45)';
+        ctx.lineWidth = 0.8;
+        for (let k = 0; k < 12; k++) {
+          const a = (k * Math.PI) / 6 + 0.26;
+          ctx.beginPath();
+          ctx.moveTo(px + Math.cos(a) * 4.4, py + Math.sin(a) * 4.4);
+          ctx.lineTo(px + Math.cos(a) * 11.4, py + Math.sin(a) * 11.4);
+          ctx.stroke();
+        }
+        fillCircle(px, py, 6.2, '#a67c2c');
+        fillCircle(px, py, 5.2, '#e7c05a');
+        fillCircle(px, py, 2, '#fff3cf');
+      };
+      drawInteriorColumn((bank.x + 1.5) * S, (bank.y + 1.5) * S);
+      drawInteriorColumn((bank.x + bank.w - 1.5) * S, (bank.y + 1.5) * S);
+    }
+
+    // ───────────────────────── 5. Waiting lounges along the side walls ─────────────────────────
+    {
+      const drawWaitingBench = (bx: number, by: number, side: 'left' | 'right') => {
+        const bw = S;
+        const bh = S * 2;
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+        this.roundRectPath(ctx, bx + (side === 'left' ? 2.5 : 3.5), by + 2.5, bw - 3, bh - 2.5, 5);
+        ctx.fill();
+        // Gold-trimmed wooden frame
+        ctx.fillStyle = '#8f6b2f';
+        this.roundRectPath(ctx, bx + 1, by + 1, bw - 2, bh - 2, 5);
+        ctx.fill();
+        ctx.fillStyle = '#d7b25c';
+        this.roundRectPath(ctx, bx + 2.2, by + 2.2, bw - 4.4, bh - 4.4, 4.2);
+        ctx.fill();
+        // Two navy leather seat cushions with gold tufting buttons
+        for (let c = 0; c < 2; c++) {
+          const cy0 = by + 4.5 + c * 30;
+          const cw = bw - 9.5;
+          const cxn = side === 'left' ? bx + 6.5 : bx + 3;
+          ctx.fillStyle = '#1c3a70';
+          this.roundRectPath(ctx, cxn, cy0, cw, 25.5, 4);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(120, 165, 230, 0.32)';
+          this.roundRectPath(ctx, cxn + 1.5, cy0 + 1.5, cw - 3, 5.5, 2.6);
+          ctx.fill();
+          ctx.fillStyle = '#e2bd63';
+          for (const ox of [0.3, 0.7]) {
+            for (const oy of [0.38, 0.72]) {
+              ctx.beginPath();
+              ctx.arc(cxn + cw * ox, cy0 + 25.5 * oy, 1.1, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+          ctx.strokeStyle = 'rgba(8, 18, 40, 0.55)';
+          ctx.lineWidth = 0.8;
+          this.roundRectPath(ctx, cxn, cy0, cw, 25.5, 4);
+          ctx.stroke();
+        }
+        // Backrest strip along the wall side
+        const backX = side === 'left' ? bx + 2.6 : bx + bw - 7.1;
+        ctx.fillStyle = '#132a55';
+        this.roundRectPath(ctx, backX, by + 4.5, 4.5, bh - 9, 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(120, 165, 230, 0.32)';
+        ctx.fillRect(backX + 1.1, by + 6.5, 1, bh - 13);
+        // Gold armrests at both ends
+        ctx.fillStyle = '#b8913a';
+        this.roundRectPath(ctx, bx + 1.5, by + 0.5, bw - 3, 5, 2.5);
+        ctx.fill();
+        this.roundRectPath(ctx, bx + 1.5, by + bh - 5.5, bw - 3, 5, 2.5);
+        ctx.fill();
+        ctx.fillStyle = '#f0d27a';
+        ctx.fillRect(bx + 3.5, by + 2, bw - 7, 1.2);
+        ctx.fillRect(bx + 3.5, by + bh - 4, bw - 7, 1.2);
+      };
+      drawWaitingBench((bank.x + 1) * S, (bank.y + 2) * S, 'left');
+      drawWaitingBench((bank.x + bank.w - 2) * S, (bank.y + 2) * S, 'right');
+    }
+
+    // ───────────────────────── 6. Teller counter row (back row, facing the entrance) ─────────────────────────
+    {
+      const tellerTiles = [bank.x + 1, bank.x + 3, bank.x + 5, bank.x + 7];
+      const tellerTy = bank.y + bank.h - 2;
+      for (let i = 0; i < tellerTiles.length; i++) {
+        const bx = tellerTiles[i] * S;
+        const by = tellerTy * S;
+        const ccx = bx + S / 2;
+
+        // Soft floor shadow under the station
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+        this.roundRectPath(ctx, bx + 2, by + 5, S - 4, S - 6, 4);
+        ctx.fill();
+
+        // Navy executive chair (behind the clerk, towards the back wall)
+        ctx.fillStyle = '#132a55';
+        this.roundRectPath(ctx, bx + 7, by + 21, 18, 10, 3.5);
+        ctx.fill();
+        ctx.strokeStyle = '#c9a54a';
+        ctx.lineWidth = 0.8;
+        this.roundRectPath(ctx, bx + 7, by + 21, 18, 10, 3.5);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(120, 165, 230, 0.3)';
+        this.roundRectPath(ctx, bx + 8.8, by + 22.4, 14.4, 2.2, 1.1);
+        ctx.fill();
+
+        // Seated clerk facing the door (up) — straight, not turned sideways
+        this.atlas.drawCharacter(
+          ctx,
+          ccx,
+          by + 32.5,
+          'up',
+          0,
+          BANK_TELLER_PALETTES[i],
+          0.86,
+          undefined,
+          undefined,
+          state.timeSec,
+          true
+        );
+        // Gold uniform epaulettes on both shoulders
+        ctx.fillStyle = '#e2bd63';
+        ctx.fillRect(ccx - 6.4, by + 15, 3.6, 1.7);
+        ctx.fillRect(ccx + 2.8, by + 15, 3.6, 1.7);
+
+        // Marble counter slab overhanging the aisle edge in front of the clerk
+        const deskY = by - 10;
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+        this.roundRectPath(ctx, bx + 1.5, deskY + 1.6, S - 3, 11.5, 3);
+        ctx.fill();
+        // Navy pedestal front
+        ctx.fillStyle = '#152a52';
+        this.roundRectPath(ctx, bx + 1, deskY, S - 2, 12, 3);
+        ctx.fill();
+        // Polished marble top
+        const mg = ctx.createLinearGradient(0, deskY, 0, deskY + 10);
+        mg.addColorStop(0, '#e6d8bd');
+        mg.addColorStop(1, '#b8a584');
+        ctx.fillStyle = mg;
+        this.roundRectPath(ctx, bx + 2.6, deskY + 1.4, S - 5.2, 8.4, 2);
+        ctx.fill();
+        ctx.strokeStyle = '#c9a54a';
+        ctx.lineWidth = 1;
+        this.roundRectPath(ctx, bx + 1, deskY, S - 2, 12, 3);
+        ctx.stroke();
+        ctx.fillStyle = '#e2bd63';
+        ctx.fillRect(bx + 4, deskY + 10.1, S - 8, 1.2);
+        // Mini terminal monitor & gold plaque on the counter top
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(bx + 19, deskY + 2.6, 7.6, 4.8);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(bx + 20, deskY + 3.5, 5.6, 3);
+        ctx.fillStyle = '#f0c968';
+        ctx.fillRect(bx + 5.5, deskY + 3.8, 6.5, 2.8);
+        ctx.fillStyle = '#8a6a2a';
+        ctx.fillRect(bx + 6.8, deskY + 4.9, 3.9, 0.7);
+
+        // Teller glass screen with brass posts on the customer edge
+        ctx.fillStyle = 'rgba(147, 197, 253, 0.26)';
+        ctx.fillRect(bx + 4.5, deskY - 4.5, S - 9, 8);
+        ctx.strokeStyle = 'rgba(191, 219, 254, 0.85)';
+        ctx.lineWidth = 0.8;
+        ctx.strokeRect(bx + 4.5, deskY - 4.5, S - 9, 8);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.beginPath();
+        ctx.moveTo(bx + 6.5, deskY - 4);
+        ctx.lineTo(bx + 10.5, deskY - 4);
+        ctx.lineTo(bx + 7.5, deskY + 2);
+        ctx.lineTo(bx + 5, deskY + 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#e2bd63';
+        ctx.fillRect(bx + 2.6, deskY - 6, 2.5, 11.5);
+        ctx.fillRect(bx + S - 5.1, deskY - 6, 2.5, 11.5);
+        ctx.fillStyle = '#8a6a2a';
+        ctx.fillRect(bx + 2.6, deskY + 4.2, 2.5, 1.3);
+        ctx.fillRect(bx + S - 5.1, deskY + 4.2, 2.5, 1.3);
+        // Speaking gap in the middle of the glass
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.5)';
+        ctx.fillRect(bx + 13.6, deskY - 1.6, 4.8, 2.4);
+        ctx.fillStyle = '#e2bd63';
+        ctx.fillRect(bx + 13.6, deskY - 1.6, 4.8, 0.6);
+      }
+    }
+
+    // ───────────────────────── 7. Central Bankomat (ATM) kiosk ─────────────────────────
+    {
+      const atmX = bDeskTx * S;
+      const atmY = bDeskTy * S;
+      const acx = atmX + S / 2;
+      const pulse = 0.5 + 0.5 * Math.sin(state.timeSec * 3);
+      // Pulsing gold halo on the marble floor
+      ctx.fillStyle = 'rgba(245, 190, 80, 0.10)';
+      this.roundRectPath(ctx, atmX - 3, atmY - 3, S + 6, S + 6, 8);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(214, 168, 70, ${(0.5 + pulse * 0.4).toFixed(3)})`;
+      ctx.lineWidth = 1.4;
+      this.roundRectPath(ctx, atmX - 2, atmY - 2, S + 4, S + 4, 7);
+      ctx.stroke();
+      // Ground shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      this.roundRectPath(ctx, atmX + 3.2, atmY + 4, 26, 27.5, 5);
+      ctx.fill();
+      // Machine body
+      const bodyG = ctx.createLinearGradient(0, atmY, 0, atmY + S);
+      bodyG.addColorStop(0, '#263f70');
+      bodyG.addColorStop(1, '#0f1e3a');
+      ctx.fillStyle = bodyG;
+      this.roundRectPath(ctx, atmX + 2.5, atmY + 1, 27, 29.5, 5);
+      ctx.fill();
+      ctx.strokeStyle = '#d6a850';
+      ctx.lineWidth = 1.4;
+      this.roundRectPath(ctx, atmX + 2.5, atmY + 1, 27, 29.5, 5);
+      ctx.stroke();
+      // Gold header band with tiny BANK lettering
+      ctx.fillStyle = '#d9ae4e';
+      this.roundRectPath(ctx, atmX + 4.5, atmY + 2.6, 23, 5.6, 2.2);
+      ctx.fill();
+      ctx.fillStyle = '#10224a';
+      ctx.font = "700 4.6px 'Baloo 2', 'Nunito', Arial, sans-serif";
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('BANK', acx, atmY + 5.7);
+      // Glowing blue screen
+      ctx.fillStyle = '#071426';
+      this.roundRectPath(ctx, atmX + 5.5, atmY + 9.6, 15.5, 9.6, 1.6);
+      ctx.fill();
+      ctx.fillStyle = '#38bdf8';
+      this.roundRectPath(ctx, atmX + 6.6, atmY + 10.7, 13.3, 7.4, 1.2);
+      ctx.fill();
+      ctx.fillStyle = '#0b2a4a';
+      ctx.fillRect(atmX + 8, atmY + 12.1, 8, 1.1);
+      ctx.fillRect(atmX + 8, atmY + 14.2, 10, 1.1);
+      ctx.fillStyle = '#e6f6ff';
+      ctx.fillRect(atmX + 8, atmY + 16.2, 5.5, 1.1);
+      // Card slot column
+      ctx.fillStyle = '#0a1322';
+      this.roundRectPath(ctx, atmX + 22.4, atmY + 10, 4.8, 9, 1.4);
+      ctx.fill();
+      ctx.fillStyle = '#f5c451';
+      ctx.fillRect(atmX + 23.4, atmY + 11.2, 2.8, 1.1);
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(atmX + 23.4, atmY + 13.3, 2.8, 1.1);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(atmX + 23.4, atmY + 15.4, 2.8, 2);
+      // Numeric keypad
+      ctx.fillStyle = '#cbd5e1';
+      for (let ky = 0; ky < 3; ky++) {
+        for (let kx = 0; kx < 3; kx++) {
+          ctx.fillRect(atmX + 6.2 + kx * 3.1, atmY + 20.6 + ky * 1.95, 2, 1.15);
+        }
+      }
+      // Cash dispenser slot with banknotes peeking out
+      ctx.fillStyle = '#050b15';
+      this.roundRectPath(ctx, atmX + 17, atmY + 20, 10.2, 6, 1.6);
+      ctx.fill();
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(atmX + 18.2, atmY + 21.3, 7.8, 1.2);
+      ctx.fillStyle = '#d6d3c4';
+      ctx.fillRect(atmX + 18.2, atmY + 23.4, 7.8, 1.3);
+      ctx.fillStyle = '#0f766e';
+      ctx.fillRect(atmX + 19.4, atmY + 23.4, 0.9, 1.3);
+      ctx.fillRect(atmX + 23.8, atmY + 23.4, 0.9, 1.3);
+    }
+
+    // ───────────────────────── 8. Exterior classical front facade ─────────────────────────
+    const fy = y0;
+    {
+      // Warm sandstone entablature base (classic bank facade, not washed-out white)
+      const fg = ctx.createLinearGradient(0, fy, 0, fy + S);
+      fg.addColorStop(0, '#d9c9a9');
+      fg.addColorStop(0.55, '#c4b08b');
+      fg.addColorStop(1, '#a48f6b');
+      ctx.fillStyle = fg;
+      ctx.fillRect(x0, fy, W, S);
+      // Crisp cornice & plinth
+      ctx.fillStyle = '#eadfc6';
+      ctx.fillRect(x0, fy, W, 2.5);
+      ctx.fillStyle = 'rgba(74, 58, 34, 0.4)';
+      ctx.fillRect(x0, fy + 2.5, W, 1);
+      ctx.fillStyle = 'rgba(255, 240, 210, 0.28)';
+      ctx.fillRect(x0, fy + 3.5, W, 1);
+      ctx.fillStyle = 'rgba(74, 58, 34, 0.35)';
+      ctx.fillRect(x0, fy + S - 3.2, W, 1);
+      ctx.fillStyle = '#7a684a';
+      ctx.fillRect(x0, fy + S - 2.2, W, 2.2);
+
+      // Corner stone piers with warm brass lanterns
+      for (const rx of [0, 8]) {
+        const px = x0 + rx * S;
+        ctx.fillStyle = '#d3c3a3';
+        this.roundRectPath(ctx, px + 2, fy + 4, S - 4, S - 7, 2.5);
+        ctx.fill();
+        ctx.strokeStyle = '#b8913a';
+        ctx.lineWidth = 1;
+        this.roundRectPath(ctx, px + 2, fy + 4, S - 4, S - 7, 2.5);
+        ctx.stroke();
+        ctx.fillStyle = '#b9a785';
+        ctx.fillRect(px + 6, fy + 8, S - 12, S - 15);
+        ctx.strokeStyle = 'rgba(70, 56, 36, 0.55)';
+        ctx.lineWidth = 0.6;
+        ctx.strokeRect(px + 6.5, fy + 8.5, S - 13, S - 16);
+        // Brass wall lantern
+        const lx = px + S / 2;
+        fillCircle(lx, fy + 18, 6.2, 'rgba(255, 226, 150, 0.35)');
+        ctx.fillStyle = '#8a6a2a';
+        ctx.fillRect(lx - 1, fy + 11.5, 2, 4);
+        fillCircle(lx, fy + 18, 3.5, '#ffd982');
+        strokeCircle(lx, fy + 18, 3.5, '#8a6a2a', 1);
+      }
+
+      // 4 classic fluted marble columns flanking the entrance & windows
+      for (const rx of [1, 3, 5, 7]) {
+        const px = x0 + rx * S;
+        // Drop shadow behind the column
+        ctx.fillStyle = 'rgba(40, 30, 12, 0.22)';
+        ctx.fillRect(px + 25, fy + 5, 5, S - 8);
+        // Fluted shaft with cylindrical light
+        const sg = ctx.createLinearGradient(px + 6, 0, px + 26, 0);
+        sg.addColorStop(0, '#b09d7c');
+        sg.addColorStop(0.3, '#efe2c8');
+        sg.addColorStop(0.62, '#d5c3a1');
+        sg.addColorStop(1, '#8f7c5c');
+        ctx.fillStyle = sg;
+        ctx.fillRect(px + 6, fy + 8, 20, S - 17);
+        ctx.strokeStyle = 'rgba(74, 60, 38, 0.5)';
+        ctx.lineWidth = 0.8;
+        for (let f = 0; f < 4; f++) {
+          const lx = px + 9.6 + f * 4.3;
+          ctx.beginPath();
+          ctx.moveTo(lx, fy + 10);
+          ctx.lineTo(lx, fy + S - 10);
+          ctx.stroke();
+        }
+        // Gold-trimmed marble plinth
+        ctx.fillStyle = '#c4b291';
+        this.roundRectPath(ctx, px + 3, fy + S - 10.5, 26, 8, 1.6);
+        ctx.fill();
+        ctx.strokeStyle = '#b8913a';
+        ctx.lineWidth = 1;
+        this.roundRectPath(ctx, px + 3, fy + S - 10.5, 26, 8, 1.6);
+        ctx.stroke();
+        ctx.fillStyle = '#d7b25c';
+        ctx.fillRect(px + 5, fy + S - 7.6, 22, 1.3);
+        // Ornate gold Ionic capital with volutes
+        ctx.fillStyle = '#d7b25c';
+        this.roundRectPath(ctx, px + 2.5, fy + 3.2, 27, 6.2, 2.2);
+        ctx.fill();
+        ctx.fillStyle = '#f3dc9a';
+        ctx.fillRect(px + 4, fy + 4, 24, 1.6);
+        fillCircle(px + 4.6, fy + 7.8, 2.6, '#a67c2c');
+        fillCircle(px + 27.4, fy + 7.8, 2.6, '#a67c2c');
+        fillCircle(px + 4.6, fy + 7.8, 1.4, '#f3dc9a');
+        fillCircle(px + 27.4, fy + 7.8, 1.4, '#f3dc9a');
+      }
+
+      // Tall arched navy-glass windows with gold mullions
+      for (const rx of [2, 6]) {
+        const px = x0 + rx * S;
+        ctx.fillStyle = '#8b7754';
+        this.roundRectPath(ctx, px + 3, fy + 4.2, 26, 25, 4.5);
+        ctx.fill();
+        const wg = ctx.createLinearGradient(px + 3, fy + 6, px + 27, fy + 28);
+        wg.addColorStop(0, '#274a7a');
+        wg.addColorStop(0.5, '#3f6fa6');
+        wg.addColorStop(1, '#1d365c');
+        ctx.fillStyle = wg;
+        this.roundRectPath(ctx, px + 5, fy + 6.5, 22, 20, 3);
+        ctx.fill();
+        // Glass reflections
+        ctx.fillStyle = 'rgba(210, 232, 255, 0.38)';
+        ctx.beginPath();
+        ctx.moveTo(px + 8, fy + 7.5);
+        ctx.lineTo(px + 13.5, fy + 7.5);
+        ctx.lineTo(px + 8, fy + 20.5);
+        ctx.lineTo(px + 5.5, fy + 20.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(px + 16.8, fy + 7.5);
+        ctx.lineTo(px + 19.8, fy + 7.5);
+        ctx.lineTo(px + 12, fy + 25);
+        ctx.lineTo(px + 9.5, fy + 25);
+        ctx.closePath();
+        ctx.fill();
+        // Gold mullions
+        ctx.strokeStyle = '#d7b25c';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(px + 16, fy + 6.5);
+        ctx.lineTo(px + 16, fy + 26.5);
+        ctx.moveTo(px + 5, fy + 16);
+        ctx.lineTo(px + 27, fy + 16);
+        ctx.stroke();
+        ctx.strokeStyle = '#b8913a';
+        ctx.lineWidth = 1.2;
+        this.roundRectPath(ctx, px + 3, fy + 4.2, 26, 25, 4.5);
+        ctx.stroke();
+        // Window sill
+        ctx.fillStyle = '#d6c6a6';
+        ctx.fillRect(px + 1.5, fy + 27.6, 29, 3);
+        ctx.fillStyle = 'rgba(70, 54, 30, 0.35)';
+        ctx.fillRect(px + 1.5, fy + 30.2, 29, 1);
+      }
+
+      // Grand double-door entrance with brass handles
+      {
+        const dpx = x0 + 4 * S;
+        ctx.fillStyle = '#d7b25c';
+        this.roundRectPath(ctx, dpx - 1.5, fy + 2.5, S + 3, 29, 3.5);
+        ctx.fill();
+        ctx.fillStyle = '#e0d0b2';
+        ctx.fillRect(dpx + 1.6, fy + 4.6, S - 3.2, 26);
+        const dg = ctx.createLinearGradient(0, fy + 5, 0, fy + S);
+        dg.addColorStop(0, '#21417a');
+        dg.addColorStop(1, '#12264a');
+        ctx.fillStyle = dg;
+        this.roundRectPath(ctx, dpx + 3.6, fy + 6, S - 7.2, S - 7, 2.5);
+        ctx.fill();
+        ctx.strokeStyle = '#c9a54a';
+        ctx.lineWidth = 1;
+        this.roundRectPath(ctx, dpx + 3.6, fy + 6, S - 7.2, S - 7, 2.5);
+        ctx.stroke();
+        for (const lx of [dpx + 6, dpx + 17.6]) {
+          const pg = ctx.createLinearGradient(lx, fy + 8, lx + 8.5, fy + 19);
+          pg.addColorStop(0, '#7fb2e0');
+          pg.addColorStop(1, '#37628f');
+          ctx.fillStyle = pg;
+          this.roundRectPath(ctx, lx, fy + 8.5, 8.4, 10.5, 1.6);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
+          ctx.beginPath();
+          ctx.moveTo(lx + 1, fy + 9);
+          ctx.lineTo(lx + 3.6, fy + 9);
+          ctx.lineTo(lx + 1.6, fy + 14);
+          ctx.lineTo(lx + 1, fy + 14);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(201, 165, 74, 0.8)';
+          ctx.lineWidth = 0.8;
+          this.roundRectPath(ctx, lx + 0.5, fy + 20.5, 7.4, 4.8, 1.2);
+          ctx.stroke();
+        }
+        // Brass kick plates, centre seam and handles
+        ctx.fillStyle = '#e2bd63';
+        ctx.fillRect(dpx + 6, fy + 25.8, 8.4, 1.4);
+        ctx.fillRect(dpx + 17.6, fy + 25.8, 8.4, 1.4);
+        ctx.fillStyle = '#c9a54a';
+        ctx.fillRect(dpx + S / 2 - 0.5, fy + 6.5, 1, S - 8);
+        ctx.fillStyle = '#ffe08a';
+        ctx.fillRect(dpx + 12.7, fy + 17, 1.7, 4);
+        ctx.fillRect(dpx + S - 14.4, fy + 17, 1.7, 4);
+        // Red welcome mat / light spilling from the threshold
+        ctx.fillStyle = '#b3202a';
+        ctx.fillRect(dpx + 8, fy + S - 4.4, 16, 3.4);
+        ctx.fillStyle = '#e2bd63';
+        ctx.fillRect(dpx + 8, fy + S - 4.4, 16, 0.7);
+      }
+
+      // Marble entrance steps on the sidewalk
+      const stepBands = [
+        { dx: -40, dy: fy - 13, w: 80, h: 4.5, c: '#bca986' },
+        { dx: -36, dy: fy - 8.5, w: 72, h: 4.5, c: '#cbb996' },
+        { dx: -32, dy: fy - 4, w: 64, h: 4, c: '#d9c9a9' },
+      ];
+      for (const st of stepBands) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+        ctx.fillRect(doorCx + st.dx, st.dy + st.h, st.w, 1.6);
+        ctx.fillStyle = st.c;
+        ctx.fillRect(doorCx + st.dx, st.dy, st.w, st.h);
+        ctx.fillStyle = 'rgba(184, 145, 58, 0.55)';
+        ctx.fillRect(doorCx + st.dx, st.dy + st.h - 0.8, st.w, 0.8);
+      }
+      // Red-carpet welcome runner on the steps
+      ctx.fillStyle = '#b3202a';
+      ctx.fillRect(doorCx - 9, fy - 13, 18, 13);
+      ctx.fillStyle = '#e2bd63';
+      ctx.fillRect(doorCx - 9, fy - 13, 1.3, 13);
+      ctx.fillRect(doorCx + 7.7, fy - 13, 1.3, 13);
+
+      // Potted topiaries flanking the entrance
+      for (const side of [-1, 1]) {
+        const px = doorCx + side * 54;
+        const py = fy - 6;
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+        ctx.beginPath();
+        ctx.ellipse(px, py + 4.5, 8.5, 3.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#cbb996';
+        this.roundRectPath(ctx, px - 5.5, py - 1, 11, 8.5, 2.5);
+        ctx.fill();
+        ctx.strokeStyle = '#b8913a';
+        ctx.lineWidth = 1;
+        this.roundRectPath(ctx, px - 5.5, py - 1, 11, 8.5, 2.5);
+        ctx.stroke();
+        ctx.fillStyle = '#d7b25c';
+        ctx.fillRect(px - 5.5, py + 1.1, 11, 1.2);
+        // Topiary bush
+        fillCircle(px, py - 4.6, 7.4, '#1d5a3a');
+        fillCircle(px - 2, py - 6.8, 4, '#2b7a4e');
+        fillCircle(px + 2.7, py - 5.2, 3.3, '#2b7a4e');
+        fillCircle(px - 3.2, py - 8.4, 1.7, '#3f9a64');
+        // Golden berries
+        fillCircle(px + 2.1, py - 7.9, 1, '#f0c968');
+        fillCircle(px - 1.2, py - 3.4, 1, '#f0c968');
+      }
+
+      // Brass stanchions with velvet ropes flanking the steps
+      for (const side of [-1, 1]) {
+        const px = doorCx + side * 40;
+        const py = fy - 4.5;
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+        ctx.beginPath();
+        ctx.ellipse(px, py + 1.6, 4.4, 1.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#b8913a';
+        ctx.fillRect(px - 0.8, py - 4, 1.6, 4);
+        fillCircle(px, py, 2.6, '#c9a54a');
+        fillCircle(px - 0.7, py - 0.7, 1.1, '#ffe08a');
+        ctx.strokeStyle = 'rgba(140, 20, 32, 0.9)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(px, py - 3.4);
+        ctx.quadraticCurveTo(px + side * 6, py - 0.6, px + side * 10, py - 5.2);
+        ctx.stroke();
+      }
+    }
+
+    ctx.restore();
+
+    // ───────────────────────── 9. World signs ─────────────────────────
+    tags.push({
+      wx: cx,
+      wy: y0 - 8,
+      text: 'BANK',
+      accent: '#f59e0b',
+      size: 'sign',
+    });
+    if (
+      this.bankRoofAlpha < 0.5 &&
+      Math.hypot(state.player.x - (bDeskTx + 0.5) * S, state.player.y - (bDeskTy + 0.5) * S) < 230
+    ) {
       tags.push({
-        wx: (bank.x + bank.w / 2) * TILE_SIZE,
-        wy: bank.y * TILE_SIZE - 8,
-        text: 'BANK',
+        wx: (bDeskTx + 0.5) * S,
+        wy: (bDeskTy - 0.55) * S,
+        text: 'Bankomat',
         accent: '#f59e0b',
-        size: 'sign',
+        size: 'sm',
       });
     }
+  }
+
+  /**
+   * Classical bank roof shown from the street (fades away when the player steps inside):
+   * marble parapet, royal-navy standing-seam roof, gold "BANK" entablature plaque and a large
+   * embossed gold manat coin medallion.
+   */
+  private drawBankRoof(
+    ctx: CanvasRenderingContext2D,
+    minCol: number,
+    maxCol: number,
+    minRow: number,
+    maxRow: number,
+    alpha: number
+  ): void {
+    const bank = MAP_ZONES.find((z) => z.id === 'BANK');
+    if (!bank || alpha <= 0.02) return;
+    if (
+      bank.x + bank.w + 1 < minCol ||
+      bank.x - 1 > maxCol ||
+      bank.y + bank.h + 1 < minRow ||
+      bank.y - 1 > maxRow
+    ) {
+      return;
+    }
+
+    const S = TILE_SIZE;
+    const x0 = bank.x * S;
+    const y0 = bank.y * S;
+    const W = bank.w * S;
+    const H = bank.h * S;
+    const cx = x0 + W / 2;
+    const rx = x0;
+    const ry = y0 + S;
+    const rw = W;
+    const rh = H - S;
+
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, alpha);
+
+    // Soft drop shadow on the east & south sides
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+    ctx.fillRect(rx + rw, ry + 8, 7, rh - 4);
+    ctx.fillRect(rx + 8, ry + rh, rw, 6);
+
+    // Warm sandstone parapet frame
+    const pg = ctx.createLinearGradient(0, ry, 0, ry + rh);
+    pg.addColorStop(0, '#d2c2a2');
+    pg.addColorStop(1, '#a99674');
+    ctx.fillStyle = pg;
+    ctx.fillRect(rx, ry, rw, rh);
+    ctx.strokeStyle = 'rgba(66, 52, 32, 0.6)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(rx + 0.5, ry + 0.5, rw - 1, rh - 1);
+    // Parapet block joints
+    ctx.strokeStyle = 'rgba(74, 60, 38, 0.36)';
+    ctx.lineWidth = 0.7;
+    for (let px = rx + 32; px < rx + rw - 4; px += 32) {
+      ctx.beginPath();
+      ctx.moveTo(px + 0.5, ry + 1);
+      ctx.lineTo(px + 0.5, ry + 7);
+      ctx.moveTo(px + 0.5, ry + rh - 7);
+      ctx.lineTo(px + 0.5, ry + rh - 1);
+      ctx.stroke();
+    }
+    // Gold inner trim
+    ctx.strokeStyle = '#b8913a';
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(rx + 5.5, ry + 5.5, rw - 11, rh - 11);
+
+    // Royal-navy standing-seam roof field
+    const inX = rx + 8;
+    const inY = ry + 8;
+    const inW = rw - 16;
+    const inH = rh - 16;
+    const rg = ctx.createLinearGradient(0, inY, 0, inY + inH);
+    rg.addColorStop(0, '#1f4682');
+    rg.addColorStop(0.55, '#153461');
+    rg.addColorStop(1, '#0c2143');
+    ctx.fillStyle = rg;
+    ctx.fillRect(inX, inY, inW, inH);
+    // Standing seams
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.055)';
+    for (let sx = inX + 16; sx < inX + inW - 6; sx += 16) {
+      ctx.fillRect(sx, inY, 1, inH);
+    }
+    // Soft diagonal sheen
+    ctx.fillStyle = 'rgba(120, 170, 255, 0.10)';
+    ctx.beginPath();
+    ctx.moveTo(inX, inY);
+    ctx.lineTo(inX + inW * 0.55, inY);
+    ctx.lineTo(inX + inW * 0.25, inY + inH * 0.55);
+    ctx.lineTo(inX, inY + inH * 0.55);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(214, 178, 92, 0.75)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(inX + 0.5, inY + 0.5, inW - 1, inH - 1);
+
+    // Entablature sign band with gold serif "B A N K" lettering
+    const bandH = 36;
+    ctx.fillStyle = '#0a1a38';
+    ctx.fillRect(inX + 1, inY + 1, inW - 2, bandH);
+    ctx.fillStyle = '#d7b25c';
+    ctx.fillRect(inX + 1, inY + bandH, inW - 2, 1.6);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.fillRect(inX + 1, inY + bandH + 1.6, inW - 2, 1.6);
+    const bandCy = inY + 1 + bandH / 2 + 0.5;
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = "700 21px Georgia, 'Times New Roman', serif";
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+    ctx.fillText('B A N K', cx + 1.2, bandCy + 1.4);
+    const tg = ctx.createLinearGradient(0, bandCy - 11, 0, bandCy + 11);
+    tg.addColorStop(0, '#fff1bf');
+    tg.addColorStop(0.5, '#f2c552');
+    tg.addColorStop(1, '#c48a22');
+    ctx.fillStyle = tg;
+    ctx.fillText('B A N K', cx, bandCy);
+    ctx.restore();
+    // Flanking gold ornaments
+    for (const side of [-1, 1]) {
+      const ox = cx + side * 80;
+      ctx.save();
+      ctx.translate(ox, bandCy);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = '#e2bd63';
+      ctx.fillRect(-3, -3, 6, 6);
+      ctx.restore();
+      ctx.fillStyle = 'rgba(226, 189, 99, 0.75)';
+      ctx.fillRect(side < 0 ? ox - 20 : ox + 8, bandCy - 0.8, 12, 1.6);
+    }
+
+    // Embossed gold manat-coin medallion in the centre of the roof
+    const coinY = inY + bandH + 2 + (inH - bandH - 2) / 2;
+    const coinR = 27;
+    // Ridge lines with end diamonds
+    ctx.fillStyle = 'rgba(226, 189, 99, 0.85)';
+    ctx.fillRect(inX + 20, coinY - 1, cx - coinR - 8 - (inX + 20), 2);
+    ctx.fillRect(cx + coinR + 8, coinY - 1, inX + inW - 20 - (cx + coinR + 8), 2);
+    for (const ex of [inX + 17, inX + inW - 17]) {
+      ctx.save();
+      ctx.translate(ex, coinY);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = '#e2bd63';
+      ctx.fillRect(-3.4, -3.4, 6.8, 6.8);
+      ctx.restore();
+    }
+    // Corner rosettes
+    for (const [qx, qy] of [
+      [inX + 12, inY + bandH + 12],
+      [inX + inW - 12, inY + bandH + 12],
+      [inX + 12, inY + inH - 12],
+      [inX + inW - 12, inY + inH - 12],
+    ]) {
+      ctx.save();
+      ctx.translate(qx, qy);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = '#d7b25c';
+      ctx.fillRect(-3, -3, 6, 6);
+      ctx.restore();
+    }
+    // Coin body
+    ctx.fillStyle = '#b9821c';
+    ctx.beginPath();
+    ctx.arc(cx, coinY, coinR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#f2c552';
+    ctx.beginPath();
+    ctx.arc(cx, coinY, coinR - 3, 0, Math.PI * 2);
+    ctx.fill();
+    const cg = ctx.createRadialGradient(cx - 7, coinY - 8, 2, cx, coinY, coinR - 5);
+    cg.addColorStop(0, '#fff3c4');
+    cg.addColorStop(0.55, '#f2c552');
+    cg.addColorStop(1, '#c98d24');
+    ctx.fillStyle = cg;
+    ctx.beginPath();
+    ctx.arc(cx, coinY, coinR - 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#8a5c12';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.arc(cx, coinY, coinR - 10, 0, Math.PI * 2);
+    ctx.stroke();
+    // Rim beads
+    ctx.fillStyle = '#935f10';
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(a) * (coinR - 3), coinY + Math.sin(a) * (coinR - 3), 0.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Manat sign
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = "800 27px 'Baloo 2', 'Nunito', Arial, sans-serif";
+    ctx.fillStyle = 'rgba(255, 248, 220, 0.6)';
+    ctx.fillText('₼', cx, coinY - 0.6);
+    ctx.fillStyle = '#0e2447';
+    ctx.fillText('₼', cx, coinY + 1);
+    ctx.restore();
+    // Small gold accent line below the medallion
+    ctx.fillStyle = 'rgba(226, 189, 99, 0.8)';
+    ctx.fillRect(cx - 28, coinY + 40, 56, 1.4);
+    ctx.save();
+    ctx.translate(cx, coinY + 40.7);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = '#f2c552';
+    ctx.fillRect(-3.2, -3.2, 6.4, 6.4);
+    ctx.restore();
+
+    ctx.restore();
   }
 
   private drawProps(

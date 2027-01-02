@@ -1,4 +1,4 @@
-export const GAME_VERSION = '5.2.0';
+export const GAME_VERSION = '5.2.1';
 
 export interface ReleaseGiftItem {
   specId: string;
@@ -133,8 +133,8 @@ export const RELEASE_5_1_1: ReleaseNoteConfig = {
   ],
 };
 
-export const LATEST_RELEASE: ReleaseNoteConfig = {
-  version: GAME_VERSION,
+export const RELEASE_5_2_0: ReleaseNoteConfig = {
+  version: '5.2.0',
   title: 'Həftəlik Mövsüm, Gündəlik Dükan və RTX 5090 Tədbiri',
   giftSpecId: null,
   giftQty: 0,
@@ -150,8 +150,24 @@ export const LATEST_RELEASE: ReleaseNoteConfig = {
   ],
 };
 
+export const LATEST_RELEASE: ReleaseNoteConfig = {
+  version: GAME_VERSION,
+  title: 'Polis Patrul, Gizli Alış və Test Stendi Düzəlişləri',
+  giftSpecId: null,
+  giftQty: 0,
+  giftLabel: '',
+  contributors: ['fazilmemmedzade'],
+  highlights: [
+    'Polis · Rəşad (police-4) marşrut xətası düzəldildi: divarın qabağında ilişib qalma problemi aradan qaldırıldı, yol tam açıq səki küçələrinə köçürüldü',
+    'Gizli detal alışı və polis təqibi balanslaşdırıldı: pəncərə açıq ikən polis təqibi və yoxlaması dayanır, xəbərdarlıqdan sonra polis daha uzaqdan (235..330px) və daha yavaş (84 px/s) gəlir',
+    'Polis şübhələnmədən gizli detal aldıqda yaxın patrula 12 saniyə fasilə verilir ki, çıxan kimi qapıda yaxalanmayasan',
+    'Test və Təmir Stendində bir xarab detalı düzəldəndə stendi bağlamadan Növbəti düyməsi ilə digər xarab detala birbaşa keçid əlavə olundu (təklif üçün @Emraslanovvv..5 təşəkkürlər!)',
+  ],
+};
+
 export const RELEASE_HISTORY: readonly ReleaseNoteConfig[] = [
   LATEST_RELEASE,
+  RELEASE_5_2_0,
   RELEASE_5_1_1,
   RELEASE_5_1_0,
   RELEASE_5_0_1,

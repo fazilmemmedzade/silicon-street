@@ -150,7 +150,7 @@ export function renderBankModal(container: HTMLElement, opts: BankModalOptions):
           step="1"
           value="${escapeHtml(opts.loanAmountDraft)}"
           placeholder="Məbləği yaz (₼)"
-          style="width:100%;padding:8px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg-elev);color:var(--text-primary);font-size:13px;"
+          style="width:100%;padding:8px 10px;border-radius:6px;border:1px solid var(--border-strong);background:var(--bg-input);color:var(--text-primary);font-size:13px;"
         />
         <button
           type="submit"
@@ -173,7 +173,7 @@ export function renderBankModal(container: HTMLElement, opts: BankModalOptions):
             step="1"
             value="${escapeHtml(opts.repayAmountDraft)}"
             placeholder="Qaytarılacaq məbləğ (₼)"
-            style="flex:1 1 160px;padding:8px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg-elev);color:var(--text-primary);font-size:13px;"
+            style="flex:1 1 160px;padding:8px 10px;border-radius:6px;border:1px solid var(--border-strong);background:var(--bg-input);color:var(--text-primary);font-size:13px;"
           />
           <button
             type="button"
@@ -364,7 +364,7 @@ export function renderBankModal(container: HTMLElement, opts: BankModalOptions):
         value="${escapeHtml(opts.searchQuery)}"
         placeholder="Oyunçu adı ilə axtar..."
         autocomplete="off"
-        style="width:100%;padding:7px 10px;margin:6px 0 8px;border-radius:6px;border:1px solid var(--border);background:var(--bg-elev);color:var(--text-primary);font-size:12.5px;"
+        style="width:100%;padding:7px 10px;margin:6px 0 8px;border-radius:6px;border:1px solid var(--border-strong);background:var(--bg-input);color:var(--text-primary);font-size:12.5px;"
       />
       <div style="display:flex;flex-direction:column;gap:6px;max-height:175px;overflow-y:auto;padding-right:2px;">
         ${
@@ -386,7 +386,7 @@ export function renderBankModal(container: HTMLElement, opts: BankModalOptions):
       <div class="box-title">2. Köçürmə Məlumatları</div>
 
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border:1px dashed ${
-        selectedEntry ? 'var(--accent-copper)' : 'var(--border)'
+        selectedEntry ? 'var(--accent-copper)' : 'var(--border-strong)'
       };border-radius:6px;background:rgba(0,0,0,0.2);font-size:12.5px;">
         ${
           selectedEntry
@@ -406,7 +406,7 @@ export function renderBankModal(container: HTMLElement, opts: BankModalOptions):
         step="1"
         value="${escapeHtml(opts.amountDraft)}"
         placeholder="Məbləği yaz (₼)"
-        style="width:100%;padding:8px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg-elev);color:var(--text-primary);font-size:13px;"
+        style="width:100%;padding:8px 10px;border-radius:6px;border:1px solid var(--border-strong);background:var(--bg-input);color:var(--text-primary);font-size:13px;"
       />
 
       <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
@@ -438,7 +438,7 @@ export function renderBankModal(container: HTMLElement, opts: BankModalOptions):
                 id="bank-due-date-input"
                 type="date"
                 value="${escapeHtml(opts.dueDateDraft)}"
-                style="padding:5px 8px;border-radius:6px;border:1px solid var(--border);background:var(--bg-elev);color:var(--text-primary);font-size:12px;"
+                style="padding:5px 8px;border-radius:6px;border:1px solid var(--border-strong);background:var(--bg-input);color:var(--text-primary);font-size:12px;"
               />
             </div>`
           : ''
@@ -451,7 +451,7 @@ export function renderBankModal(container: HTMLElement, opts: BankModalOptions):
         value="${escapeHtml(opts.noteDraft)}"
         placeholder="Qeyd (istəyə bağlı)"
         autocomplete="off"
-        style="width:100%;padding:7px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg-elev);color:var(--text-primary);font-size:12.5px;"
+        style="width:100%;padding:7px 10px;border-radius:6px;border:1px solid var(--border-strong);background:var(--bg-input);color:var(--text-primary);font-size:12.5px;"
       />
 
       ${
