@@ -397,7 +397,7 @@ export class WorldRenderer {
       ctx.fillRect(x, 39.5 * TILE_SIZE - 1.2, 24, 2.4);
     }
     for (let y = 16; y < WORLD_HEIGHT; y += 48) {
-      ctx.fillRect(44.5 * TILE_SIZE - 1.2, y, 2.4, 24);
+      ctx.fillRect(55.5 * TILE_SIZE - 1.2, y, 2.4, 24);
     }
   }
 
@@ -1486,13 +1486,77 @@ export class WorldRenderer {
       ctx.save();
       ctx.fillStyle = 'rgba(245, 158, 11, 0.12)';
       ctx.fillRect((bank.x + 1) * TILE_SIZE, (bank.y + 1) * TILE_SIZE, (bank.w - 2) * TILE_SIZE, (bank.h - 2) * TILE_SIZE);
+
+      // 4 decorative seated bank tellers behind desks with glass partitions (walkable around, static)
+      const booths: Array<{ cx: number; cy: number; dir: 'right' | 'left'; pal: number }> = [
+        { cx: (bank.x + 1.95) * TILE_SIZE, cy: (bank.y + 2.35) * TILE_SIZE, dir: 'right', pal: 1 },
+        { cx: (bank.x + bank.w - 1.95) * TILE_SIZE, cy: (bank.y + 2.35) * TILE_SIZE, dir: 'left', pal: 2 },
+        { cx: (bank.x + 1.95) * TILE_SIZE, cy: (bank.y + 4.35) * TILE_SIZE, dir: 'right', pal: 3 },
+        { cx: (bank.x + bank.w - 1.95) * TILE_SIZE, cy: (bank.y + 4.35) * TILE_SIZE, dir: 'left', pal: 4 },
+      ];
+      for (const b of booths) {
+        const isLeft = b.dir === 'right';
+        // Chair behind clerk
+        const chairX = b.cx + (isLeft ? -11 : 11);
+        ctx.fillStyle = '#1f2937';
+        ctx.fillRect(chairX - 6, b.cy - 6, 12, 13);
+        ctx.strokeStyle = '#374151';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(chairX - 6, b.cy - 6, 12, 13);
+
+        // Static seated clerk (walkFrame = 0 so never moves)
+        this.atlas.drawCharacter(ctx, b.cx, b.cy + 4, b.dir, 0, CHARACTER_PALETTES[b.pal], 0.88);
+
+        // Desk in front of clerk facing center aisle
+        const deskXPos = isLeft ? b.cx + 8 : b.cx - 22;
+        const deskYPos = b.cy - 10;
+        ctx.fillStyle = '#3b2f26';
+        ctx.fillRect(deskXPos, deskYPos, 14, 24);
+        ctx.strokeStyle = '#785a3d';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(deskXPos + 0.5, deskYPos + 0.5, 13, 23);
+        // Tiny monitor / document on desk
+        ctx.fillStyle = '#e5e7eb';
+        ctx.fillRect(deskXPos + 4, deskYPos + 14, 6, 5);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(deskXPos + 3, deskYPos + 4, 8, 6);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(deskXPos + 4, deskYPos + 5, 6, 4);
+
+        // Glass partition (ayna) along the aisle edge of the desk
+        const glassX = isLeft ? deskXPos + 11 : deskXPos;
+        ctx.fillStyle = 'rgba(125, 211, 252, 0.32)';
+        ctx.fillRect(glassX, deskYPos - 5, 3, 32);
+        ctx.strokeStyle = 'rgba(186, 230, 253, 0.85)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(glassX, deskYPos - 5, 3, 32);
+        // Metallic glass posts
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(glassX - 1, deskYPos - 6, 5, 2);
+        ctx.fillRect(glassX - 1, deskYPos + 26, 5, 2);
+      }
       ctx.restore();
-      this.drawHiSprite(ctx, this.atlas.furniture.CASH_COUNTER, bDeskX * TILE_SIZE, bDeskY * TILE_SIZE);
+
+      // Center Bankomat counter
+      const atmPx = bDeskX * TILE_SIZE;
+      const atmPy = bDeskY * TILE_SIZE;
+      this.drawHiSprite(ctx, this.atlas.furniture.CASH_COUNTER, atmPx, atmPy);
+      ctx.save();
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(atmPx + 5, atmPy + 5, 15, 11);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(atmPx + 6, atmPy + 6, 13, 9);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(atmPx + 22, atmPy + 7, 5, 3);
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(atmPx + 22, atmPy + 12, 5, 4);
+      ctx.restore();
+
       if (Math.hypot(state.player.x - (bDeskX + 0.5) * TILE_SIZE, state.player.y - (bDeskY + 0.5) * TILE_SIZE) < 220) {
         tags.push({
           wx: (bDeskX + 0.5) * TILE_SIZE,
           wy: (bDeskY - 0.15) * TILE_SIZE,
-          text: 'Kassa',
+          text: 'Bankomat',
           accent: '#f59e0b',
           size: 'sm',
         });
